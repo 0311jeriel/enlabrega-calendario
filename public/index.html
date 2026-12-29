@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>En La Brega · Calendario</title>
+<meta name="description" content="Calendario del equipo de En La Brega">
+<meta name="theme-color" content="#161616">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="En La Brega">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- Pantalla de carga (sale mientras abre; si algo falla, dice qué pasó) -->
+<section id="cargando" class="login cargando">
+  <img src="iconos/icono-512.png" alt="En La Brega" class="login-logo">
+  <div class="spin" aria-hidden="true"></div>
+  <p id="carga-msg">Abriendo el calendario…</p>
+  <p id="carga-det" class="carga-det"></p>
+  <button class="add" id="carga-retry" hidden>Reintentar</button>
+</section>
+
+<!-- Pantalla de entrada -->
+<section id="login" class="login" hidden>
+  <img src="iconos/icono-512.png" alt="En La Brega" class="login-logo">
+  <h1>Calendario del equipo</h1>
+  <form id="loginFrm" class="login-frm">
+    <label>Correo<input id="l-email" type="email" autocomplete="email" required></label>
+    <label>Contraseña<input id="l-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+    <p class="err" id="l-err"></p>
+    <button type="submit" class="add" id="l-entrar">Entrar</button>
+    <button type="button" class="link" id="l-crear">Es mi primera vez: crear mi cuenta</button>
+    <button type="button" class="link" id="l-olvide">Olvidé mi contraseña</button>
+  </form>
+</section>
+
+<!-- App -->
+<div id="app" hidden>
+  <header class="hero">
+    <div class="wrap">
+      <div class="top">
+        <button class="perfil" id="perfil" aria-label="Mi perfil"><img src="iconos/icono-192.png" alt=""></button>
+        <h1 id="mes">Calendario</h1>
+        <div class="nav">
+          <button class="ghost" id="prev" aria-label="Mes anterior">‹</button>
+          <button class="ghost" id="hoyBtn">Hoy</button>
+          <button class="ghost" id="next" aria-label="Mes siguiente">›</button>
+          <button class="add" id="nuevo">+ Evento</button>
+        </div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="status" id="status">Cargando…</div>
+    </div>
+  </header>
+
+  <main><div class="layout">
+    <div class="cal">
+      <div class="dow"><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <aside>
+      <div class="box"><h2 id="diaTitulo">Hoy</h2><div id="diaLista"></div></div>
+      <div class="box"><h2>Próximos</h2><div id="proximos"></div></div>
+    </aside>
+  </div></main>
+
+  <button class="add fab" id="fab" aria-label="Nuevo evento">+</button>
+</div>
+
+<dialog id="dlg"><form id="frm">
+  <h2 id="frmTitulo">Nuevo evento</h2>
+  <label>Título<input id="f-titulo" required maxlength="80" placeholder="Grabación episodio 2"></label>
+  <div class="row">
+    <label>Fecha<input id="f-fecha" type="date" required></label>
+    <label>Hora<input id="f-hora" type="time"></label>
+  </div>
+  <div class="row">
+    <label>Tipo<select id="f-tipo"></select></label>
+    <label>Lugar<input id="f-lugar" maxlength="60" placeholder="Estudio"></label>
+  </div>
+  <label>Quiénes van<input id="f-quien" maxlength="80" placeholder="Jeriel, Karyan, Ana"></label>
+  <label>Notas<textarea id="f-notas" maxlength="500"></textarea></label>
+  <p class="autor" id="f-autor"></p>
+  <p class="err" id="f-err"></p>
+  <div class="acts">
+    <button type="button" class="del" id="f-borrar" hidden>Borrar</button>
+    <button type="button" class="cancel" id="f-cancel">Cancelar</button>
+    <button type="submit" class="add" id="f-guardar">Guardar</button>
+  </div>
+</form></dialog>
+
+<!-- Aviso para instalarla como app (solo sale en el navegador, no cuando ya está instalada) -->
+<div id="instalar" class="instalar" hidden>
+  <img src="iconos/icono-192.png" alt="">
+  <div class="instalar-txt"><b>Ponla como app</b><span id="instalar-pasos"></span></div>
+  <button class="add small" id="instalar-btn" hidden>Instalar</button>
+  <button class="cerrar-x" id="instalar-x" aria-label="Cerrar">×</button>
+</div>
+
+<!-- Todos los eventos de un tipo (se abre tocando la leyenda) -->
+<dialog id="tipoDlg"><div class="tipo">
+  <div class="tipo-cab"><h2 id="tipo-tit"></h2><span id="tipo-cuenta"></span></div>
+  <div id="tipo-lista"></div>
+  <div class="acts"><button type="button" class="cancel" id="tipo-cerrar">Cerrar</button></div>
+</div></dialog>
+
+<!-- Menú de perfil (se abre tocando el logo) -->
+<dialog id="perfilDlg"><div class="perfil-menu">
+  <img src="iconos/icono-192.png" alt="" class="perfil-logo">
+  <p class="perfil-email" id="who"></p>
+  <span class="perfil-rol" id="rol"></span>
+  <button class="perfil-op" id="avisosBtn">Activar notificaciones</button>
+  <p class="perfil-nota" id="avisos-msg"></p>
+  <button class="perfil-op" id="equipoBtn" hidden>Equipo y permisos</button>
+  <button class="perfil-op salir" id="salir">Cerrar sesión</button>
+  <button class="cancel" id="perfil-cerrar">Listo</button>
+</div></dialog>
+
+<!-- Permisos: solo lo ve la cuenta de Jeriel -->
+<dialog id="eqDlg"><div class="eq">
+  <h2>Equipo y permisos</h2>
+  <h3>Pidiendo acceso</h3>
+  <div id="eq-sol"></div>
+  <h3>Equipo · toca el nivel para cambiarlo</h3>
+  <p class="autor"><b>Editor:</b> añade, cambia y borra fechas. <b>Solo ver:</b> ve el calendario sin cambiar nada.</p>
+  <div id="eq-miembros"></div>
+  <form id="eq-form" class="eqadd">
+    <input id="eq-email" type="email" placeholder="Añadir correo" autocomplete="off">
+    <select id="eq-rol" aria-label="Nivel"><option value="ver">Solo ver</option><option value="editor">Editor</option></select>
+    <button type="submit" class="add">Añadir</button>
+  </form>
+  <p class="err" id="eq-err"></p>
+  <div class="acts"><button type="button" class="cancel" id="eq-cerrar">Cerrar</button></div>
+</div></dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

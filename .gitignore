@@ -1,0 +1,6 @@
+# Nunca subir a GitHub
+node_modules/
+avisos/.secretos/
+*-firebase-adminsdk-*.json
+.firebase/
+*.log

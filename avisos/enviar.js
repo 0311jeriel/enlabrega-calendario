@@ -1,0 +1,111 @@
+// Programa de avisos de En La Brega · corre en GitHub Actions cada 30 minutos.
+// Lee los eventos de Firebase y manda notificaciones a los teléfonos del equipo:
+//   - 1 día antes y ~1 hora antes de cada evento con hora
+//   - la noche antes (7:00 pm) si el evento no tiene hora
+//   - cuando alguien añade o cambia un evento (a todos menos a quien lo hizo)
+// Secretos (en GitHub, nunca en el código): FIREBASE_SA, VAPID_PRIVADA.
+import admin from "firebase-admin";
+import webpush from "web-push";
+
+const ADMIN = "0311jerielm@gmail.com";
+const VAPID_PUBLICA = "BDf88vTyBfrpAvRM0WVmFCx5MQttgncxcynkDaTigGUgwpcdKsclRsmJ2CKY_tqp8a029VpTbgCHTWRfp9PTPvg";
+const URL_APP = "https://enlabrega-calendario.web.app/";
+const ZONA = "-04:00";                         // Puerto Rico (no cambia de hora)
+const PRUEBA = process.argv.includes("--prueba");   // solo muestra lo que mandaría
+const TIPOS = { grabacion: "Grabación", reunion: "Reunión", publicacion: "Publicación", entrevista: "Entrevista", otro: "Otro" };
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const MIN = 60 * 1000, HORA = 60 * MIN;
+
+const sa = JSON.parse(process.env.FIREBASE_SA || "null");
+if (!sa) throw new Error("Falta el secreto FIREBASE_SA");
+if (!process.env.VAPID_PRIVADA && !PRUEBA) throw new Error("Falta el secreto VAPID_PRIVADA");
+admin.initializeApp({ credential: admin.credential.cert(sa) });
+const db = admin.firestore();
+if (!PRUEBA) webpush.setVapidDetails(URL_APP, VAPID_PUBLICA, process.env.VAPID_PRIVADA);
+
+const inicio = e => new Date(`${e.fecha}T${e.hora || "00:00"}:00${ZONA}`);
+const hora12 = h => { if (!h) return ""; let [H, M] = h.split(":").map(Number); const ap = H < 12 ? "am" : "pm"; H = H % 12 || 12; return `${H}:${String(M).padStart(2, "0")} ${ap}`; };
+const fechaCorta = f => { const [y, m, d] = f.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1, d)); return `${DIAS[dt.getUTCDay()]} ${d} ${MESES[m - 1]}`; };
+const detalle = e => [fechaCorta(e.fecha), hora12(e.hora), e.lugar].filter(Boolean).join(" · ");
+const tipo = e => TIPOS[e.tipo] || "Evento";
+
+async function main() {
+  const ahora = new Date();
+
+  // Quién está en el equipo (solo ellos reciben avisos)
+  const eq = (await db.doc("config/equipo").get()).data() || {};
+  const equipo = new Set([ADMIN, ...(eq.editores || []), ...(eq.miembros || [])].map(s => s.toLowerCase()));
+
+  const subs = (await db.collection("suscripciones").get()).docs
+    .map(d => ({ id: d.id, ...d.data() })).filter(s => equipo.has((s.email || "").toLowerCase()));
+  const eventos = (await db.collection("eventos").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  const estadoRef = db.doc("sistema/avisos");
+  const estado = (await estadoRef.get()).data();
+  const ultima = estado?.ultimaRevision?.toDate() || null;   // primera vez: no avisa de eventos viejos
+
+  const enviadosRef = db.collection("avisosEnviados");
+  const yaEnviado = async clave => (await enviadosRef.doc(clave).get()).exists;
+  const mensajes = [];   // {clave, para: (email)=>bool, title, body, url, tag}
+
+  for (const e of eventos) {
+    if (!e.fecha) continue;
+    const t0 = inicio(e), falta = t0 - ahora, cuando = `${e.fecha}T${e.hora || ""}`;
+    const url = `${URL_APP}?dia=${e.fecha}`, todos = () => true;
+
+    if (e.hora) {
+      // 1 día antes (si se creó con menos de 2 horas, solo va el de 1 hora)
+      if (falta <= 24 * HORA && falta > 2 * HORA)
+        mensajes.push({ clave: `${e.id}__dia__${cuando}`, para: todos, url, tag: e.id,
+          title: `Mañana: ${e.titulo}`, body: `${tipo(e)} · ${detalle(e)}` });
+      // ~1 hora antes (el programa corre cada 30 min, así que llega entre 75 y 30 min antes)
+      if (falta <= 75 * MIN && falta > -10 * MIN)
+        mensajes.push({ clave: `${e.id}__hora__${cuando}`, para: todos, url, tag: e.id,
+          title: `En 1 hora: ${e.titulo}`, body: `${hora12(e.hora)}${e.lugar ? " · " + e.lugar : ""}${e.quien ? " · " + e.quien : ""}` });
+    } else {
+      // Sin hora: la noche antes a las 7:00 pm, hasta el mediodía del día
+      const nocheAntes = new Date(t0.getTime() - 5 * HORA), mediodia = new Date(t0.getTime() + 12 * HORA);
+      if (ahora >= nocheAntes && ahora < mediodia)
+        mensajes.push({ clave: `${e.id}__manana__${cuando}`, para: todos, url, tag: e.id,
+          title: `Mañana: ${e.titulo}`, body: `${tipo(e)} · ${detalle(e)}` });
+    }
+
+    // Nuevo o cambiado desde la última revisión (no avisa de eventos que ya pasaron)
+    const editado = e.editado?.toDate?.();
+    if (ultima && editado && editado > ultima && t0 > ahora - 12 * HORA) {
+      const visto = await yaEnviado(`${e.id}__visto`);
+      const autor = (e.editadoPor || "").toLowerCase(), quien = autor.split("@")[0];
+      mensajes.push({ clave: `${e.id}__cambio__${editado.getTime()}`, para: m => m !== autor, url, tag: e.id,
+        title: visto ? `Cambió: ${e.titulo}` : `Nuevo: ${e.titulo}`,
+        body: `${tipo(e)} · ${detalle(e)}${quien ? " · por " + quien : ""}`, marcarVisto: e.id });
+    }
+  }
+
+  let mandados = 0, borradas = 0;
+  for (const m of mensajes) {
+    if (await yaEnviado(m.clave)) continue;
+    const payload = JSON.stringify({ title: m.title, body: m.body, url: m.url, tag: m.tag });
+    for (const s of subs.filter(s => m.para((s.email || "").toLowerCase()))) {
+      if (PRUEBA) { console.log(`[prueba] ${s.email}: ${m.title} — ${m.body}`); continue; }
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 6 * 3600, urgency: "high" });
+        mandados++;
+      } catch (err) {
+        if (err.statusCode === 404 || err.statusCode === 410) { await db.doc(`suscripciones/${s.id}`).delete(); borradas++; }   // teléfono ya no existe
+        else console.warn("No se pudo enviar a", s.email, err.statusCode || err.message);
+      }
+    }
+    if (!PRUEBA) {
+      await enviadosRef.doc(m.clave).set({ enviado: admin.firestore.FieldValue.serverTimestamp() });
+      if (m.marcarVisto) await enviadosRef.doc(`${m.marcarVisto}__visto`).set({ enviado: admin.firestore.FieldValue.serverTimestamp() });
+    }
+  }
+  // Eventos nuevos que nadie más tiene que recibir igual quedan marcados como vistos
+  if (!PRUEBA) {
+    for (const e of eventos) if (!(await yaEnviado(`${e.id}__visto`))) await enviadosRef.doc(`${e.id}__visto`).set({ enviado: admin.firestore.FieldValue.serverTimestamp() });
+    await estadoRef.set({ ultimaRevision: admin.firestore.Timestamp.fromDate(ahora) });
+  }
+  console.log(`Listo: ${eventos.length} eventos, ${subs.length} teléfonos, ${mensajes.length} avisos revisados, ${mandados} enviados, ${borradas} teléfonos viejos borrados.`);
+}
+
+main().then(() => process.exit(0)).catch(err => { console.error(err); process.exit(1); });

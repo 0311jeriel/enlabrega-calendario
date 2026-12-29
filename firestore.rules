@@ -1,0 +1,71 @@
+rules_version = '2';
+// Calendario de En La Brega
+// - Solo la cuenta de Jeriel (admin) maneja los permisos: aprueba, quita o añade miembros.
+// - Editores (config/equipo.editores) ven y cambian fechas; miembros (config/equipo.miembros) solo ven.
+// - Cualquiera con cuenta puede PEDIR acceso (solicitudes/{su uid}); solo el admin las ve.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function correo() {
+      return request.auth.token.email.lower();
+    }
+    function esAdmin() {
+      return request.auth != null && correo() == "0311jerielm@gmail.com";
+    }
+    function equipo() {
+      return get(/databases/$(database)/documents/config/equipo).data;
+    }
+    function hayEquipo() {
+      return request.auth != null && exists(/databases/$(database)/documents/config/equipo);
+    }
+    // Editor: añade, cambia y borra fechas
+    function puedeEditar() {
+      return esAdmin() || (hayEquipo() && correo() in equipo().get('editores', []));
+    }
+    // Miembro: ve el calendario (los editores también)
+    function delEquipo() {
+      return puedeEditar() || (hayEquipo() && correo() in equipo().get('miembros', []));
+    }
+    function eventoValido() {
+      let d = request.resource.data;
+      return d.titulo is string && d.titulo.size() > 0 && d.titulo.size() <= 80
+        && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.keys().hasOnly(['titulo','fecha','hora','tipo','lugar','quien','notas','editadoPor','editado']);
+    }
+
+    match /eventos/{id} {
+      allow read: if delEquipo();
+      allow create, update: if puedeEditar() && eventoValido();
+      allow delete: if puedeEditar();
+    }
+
+    // Lista del equipo: todos los miembros la pueden leer, solo el admin la cambia
+    match /config/equipo {
+      allow read: if delEquipo();
+      allow write: if esAdmin()
+        && request.resource.data.keys().hasOnly(['miembros','editores'])
+        && request.resource.data.miembros is list && request.resource.data.miembros.size() <= 50
+        && request.resource.data.editores is list && request.resource.data.editores.size() <= 50;
+    }
+
+    // Notificaciones: cada miembro guarda/borra solo las de sus teléfonos (id = su uid + "_" + código del teléfono).
+    // Nadie las puede leer desde la app; solo el programa de avisos (GitHub, con llave de administrador).
+    match /suscripciones/{id} {
+      allow create, update: if delEquipo()
+        && id.matches(request.auth.uid + '_[a-z0-9]+')
+        && request.resource.data.keys().hasOnly(['email','endpoint','p256dh','auth','creada'])
+        && request.resource.data.email == correo()
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.matches('https://.*');
+      allow delete: if request.auth != null && id.matches(request.auth.uid + '_[a-z0-9]+');
+    }
+    // avisosEnviados y sistema: solo el programa de avisos (sin regla = nadie desde la app)
+
+    // Pedidos de acceso: cada persona escribe solo el suyo; el admin los lee y los borra
+    match /solicitudes/{uid} {
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email','fecha'])
+        && request.resource.data.email == correo();
+      allow read: if esAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow delete: if esAdmin();
+    }
+  }
+}
