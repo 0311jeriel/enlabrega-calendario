@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 30;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 31;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -668,6 +668,8 @@ $("msg-cerrar").onclick = () => $("msgDlg").close();
 // Arranca el programa de avisos en GitHub al momento (si hay llave): lo usan el chat, los comentarios, los eventos
 // y los mensajes al equipo, desde el teléfono de cualquiera del equipo. Sin llave, sale en la próxima vuelta (cada 30 min).
 let ultimoDisparo = 0;
+// El teléfono a veces pone la primera letra en mayúscula o deja espacios al pegar: se corrige solo
+const limpiarLlave = t => String(t || "").replace(/\s+/g, "").replace(/^github_pat_/i, "github_pat_").replace(/^ghp_/i, "ghp_");
 async function dispararAvisos(conAviso) {
   if (!tokenGH || DEMO) return false;
   if (Date.now() - ultimoDisparo < 8000) return true;   // varios cambios seguidos: con una vuelta basta
@@ -675,7 +677,7 @@ async function dispararAvisos(conAviso) {
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO_GH}/actions/workflows/avisos.yml/dispatches`, {
       method: "POST", body: JSON.stringify({ ref: "main" }),
-      headers: { Authorization: "Bearer " + tokenGH, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+      headers: { Authorization: "Bearer " + limpiarLlave(tokenGH), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
     if (r.status === 204) return true;
     if (conAviso) $("msg-err").textContent = "La llave de GitHub no funcionó (venció o le faltan permisos). El mensaje igual sale en los próximos 30 min.";
   } catch { if (conAviso) $("msg-err").textContent = "No se pudo avisar a GitHub ahora. El mensaje igual sale en los próximos 30 min."; }
@@ -695,7 +697,7 @@ $("msgFrm").addEventListener("submit", async ev => {
 });
 $("msg-token-ok").onclick = async () => {
   const t = $("msg-token").value.trim(); if (!t) return;
-  try { await FS.setDoc(FS.doc(db, "config", "disparador"), { token: t }); $("msg-token").value = ""; toast("Llave guardada ✓"); }
+  try { await FS.setDoc(FS.doc(db, "config", "disparador"), { token: limpiarLlave(t) }); $("msg-token").value = ""; toast("Llave guardada ✓"); }
   catch (e) { $("msg-err").textContent = "No se pudo guardar la llave: " + msg(e); }
 };
 $("msg-token-quitar").onclick = async () => { try { await FS.deleteDoc(FS.doc(db, "config", "disparador")); toast("Llave quitada"); } catch {} };
