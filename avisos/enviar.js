@@ -32,6 +32,8 @@ const hora12 = h => { if (!h) return ""; let [H, M] = h.split(":").map(Number); 
 const fechaCorta = f => { const [y, m, d] = f.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1, d)); return `${DIAS[dt.getUTCDay()]} ${d} ${MESES[m - 1]}`; };
 const detalle = e => [fechaCorta(e.fecha), hora12(e.hora), e.lugar].filter(Boolean).join(" · ");
 const tipo = e => TIPOS[e.tipo] || "Evento";
+const EMOJI = { grabacion: "🎬", reunion: "🗣️", publicacion: "📲", entrevista: "🎙️", otro: "📌" };
+const em = e => EMOJI[e.tipo] || "📌";
 
 async function main() {
   const ahora = new Date();
@@ -62,17 +64,17 @@ async function main() {
       // 1 día antes (si se creó con menos de 2 horas, solo va el de 1 hora)
       if (falta <= 24 * HORA && falta > 2 * HORA)
         mensajes.push({ clave: `${e.id}__dia__${cuando}`, para: todos, url, tag: e.id,
-          title: `Mañana: ${e.titulo}`, body: `${tipo(e)} · ${detalle(e)}` });
+          title: `${em(e)} Mañana: ${e.titulo}`, body: `${tipo(e)} · ${detalle(e)}` });
       // ~1 hora antes (el programa corre cada 30 min, así que llega entre 75 y 30 min antes)
       if (falta <= 75 * MIN && falta > -10 * MIN)
         mensajes.push({ clave: `${e.id}__hora__${cuando}`, para: todos, url, tag: e.id,
-          title: `En 1 hora: ${e.titulo}`, body: `${hora12(e.hora)}${e.lugar ? " · " + e.lugar : ""}${e.quien ? " · " + e.quien : ""}` });
+          title: `${em(e)} En 1 hora: ${e.titulo}`, body: `${hora12(e.hora)}${e.lugar ? " · " + e.lugar : ""}${e.quien ? " · " + e.quien : ""}` });
     } else {
       // Sin hora: la noche antes a las 7:00 pm, hasta el mediodía del día
       const nocheAntes = new Date(t0.getTime() - 5 * HORA), mediodia = new Date(t0.getTime() + 12 * HORA);
       if (ahora >= nocheAntes && ahora < mediodia)
         mensajes.push({ clave: `${e.id}__manana__${cuando}`, para: todos, url, tag: e.id,
-          title: `Mañana: ${e.titulo}`, body: `${tipo(e)} · ${detalle(e)}` });
+          title: `${em(e)} Mañana: ${e.titulo}`, body: `${tipo(e)} · ${detalle(e)}` });
     }
 
     // Nuevo o cambiado desde la última revisión (no avisa de eventos que ya pasaron)
@@ -81,7 +83,7 @@ async function main() {
       const visto = await yaEnviado(`${e.id}__visto`);
       const autor = (e.editadoPor || "").toLowerCase(), quien = autor.split("@")[0];
       mensajes.push({ clave: `${e.id}__cambio__${editado.getTime()}`, para: m => m !== autor, url, tag: e.id,
-        title: visto ? `Cambió: ${e.titulo}` : `Nuevo: ${e.titulo}`,
+        title: `${em(e)} ${visto ? "Cambió" : "Nuevo"}: ${e.titulo}`,
         body: `${tipo(e)} · ${detalle(e)}${quien ? " · por " + quien : ""}`, marcarVisto: e.id });
     }
   }
