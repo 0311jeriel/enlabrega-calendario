@@ -17,12 +17,14 @@ const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "o
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const MIN = 60 * 1000, HORA = 60 * MIN;
 
-const sa = JSON.parse(process.env.FIREBASE_SA || "null");
+// Windows a veces le pone un carácter invisible (BOM) o espacios a los secretos: se limpian
+const limpio = s => (s || "").replace(/^\uFEFF/, "").trim();
+const sa = JSON.parse(limpio(process.env.FIREBASE_SA) || "null");
 if (!sa) throw new Error("Falta el secreto FIREBASE_SA");
 if (!process.env.VAPID_PRIVADA && !PRUEBA) throw new Error("Falta el secreto VAPID_PRIVADA");
 admin.initializeApp({ credential: admin.credential.cert(sa) });
 const db = admin.firestore();
-if (!PRUEBA) webpush.setVapidDetails(URL_APP, VAPID_PUBLICA, process.env.VAPID_PRIVADA);
+if (!PRUEBA) webpush.setVapidDetails(URL_APP, VAPID_PUBLICA, limpio(process.env.VAPID_PRIVADA));
 
 const inicio = e => new Date(`${e.fecha}T${e.hora || "00:00"}:00${ZONA}`);
 const hora12 = h => { if (!h) return ""; let [H, M] = h.split(":").map(Number); const ap = H < 12 ? "am" : "pm"; H = H % 12 || 12; return `${H}:${String(M).padStart(2, "0")} ${ap}`; };
