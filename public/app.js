@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 29;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 30;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -411,7 +411,7 @@ $("v-comFrm").addEventListener("submit", async ev => {
   const texto = $("v-comTxt").value.trim(), e = eventoVer(); if (!texto || !e) return;
   $("v-comTxt").value = "";
   if (DEMO) { (demoCom[e.id] ||= []).push({ id: "c" + Date.now(), email: "jeriel@demo", texto, creado: new Date() }); comentarios = demoCom[e.id]; pintarComentarios(); return; }
-  try { await FS.addDoc(FS.collection(db, "eventos", e.id, "comentarios"), { email: (auth.currentUser.email || "").toLowerCase(), texto: texto.slice(0, 300), creado: FS.serverTimestamp() }); }
+  try { await FS.addDoc(FS.collection(db, "eventos", e.id, "comentarios"), { email: (auth.currentUser.email || "").toLowerCase(), texto: texto.slice(0, 300), creado: FS.serverTimestamp() }); dispararAvisos(); }
   catch { $("v-comTxt").value = texto; toast("⚠️ No se pudo enviar el comentario"); }
 });
 $("v-comLista").addEventListener("click", ev => {
@@ -636,7 +636,8 @@ function escucharMensajes() {
     mensajesEq = s.docs.map(d => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, creado: x.creado?.toDate?.() }; });
     pintarAnuncio(); pintarMensajes();
   }, () => {}));
-  if (soyAdmin) unsubAdmin.push(FS.onSnapshot(FS.doc(db, "privado", "github"), s => {
+  // La llave para arrancar los avisos al momento la ve todo el equipo (solo sirve para eso); solo el admin la cambia
+  unsubAdmin.push(FS.onSnapshot(FS.doc(db, "config", "disparador"), s => {
     tokenGH = s.exists() ? (s.data().token || "") : ""; pintarRapido();
   }, () => {}));
 }
@@ -664,15 +665,20 @@ const contarMsg = () => { $("msg-cuenta").textContent = `${$("msg-txt").value.le
 $("msg-txt").addEventListener("input", contarMsg);
 $("mensajeBtn").onclick = () => { $("perfilDlg").close(); $("msg-err").textContent = ""; contarMsg(); pintarRapido(); pintarMensajes(); $("msgDlg").showModal(); };
 $("msg-cerrar").onclick = () => $("msgDlg").close();
-// Arranca el programa de avisos en GitHub al momento (si hay llave). Si no, sale en la próxima vuelta.
-async function dispararAvisos() {
+// Arranca el programa de avisos en GitHub al momento (si hay llave): lo usan el chat, los comentarios, los eventos
+// y los mensajes al equipo, desde el teléfono de cualquiera del equipo. Sin llave, sale en la próxima vuelta (cada 30 min).
+let ultimoDisparo = 0;
+async function dispararAvisos(conAviso) {
+  if (!tokenGH || DEMO) return false;
+  if (Date.now() - ultimoDisparo < 8000) return true;   // varios cambios seguidos: con una vuelta basta
+  ultimoDisparo = Date.now();
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO_GH}/actions/workflows/avisos.yml/dispatches`, {
       method: "POST", body: JSON.stringify({ ref: "main" }),
       headers: { Authorization: "Bearer " + tokenGH, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
     if (r.status === 204) return true;
-    $("msg-err").textContent = "La llave de GitHub no funcionó (venció o le faltan permisos). El mensaje igual sale en los próximos 30 min.";
-  } catch { $("msg-err").textContent = "No se pudo avisar a GitHub ahora. El mensaje igual sale en los próximos 30 min."; }
+    if (conAviso) $("msg-err").textContent = "La llave de GitHub no funcionó (venció o le faltan permisos). El mensaje igual sale en los próximos 30 min.";
+  } catch { if (conAviso) $("msg-err").textContent = "No se pudo avisar a GitHub ahora. El mensaje igual sale en los próximos 30 min."; }
   return false;
 }
 $("msgFrm").addEventListener("submit", async ev => {
@@ -682,17 +688,17 @@ $("msgFrm").addEventListener("submit", async ev => {
   try {
     await FS.addDoc(FS.collection(db, "mensajes"), { texto: texto.slice(0, 300), de: (auth.currentUser.email || "").toLowerCase(), creado: FS.serverTimestamp() });
     $("msg-txt").value = ""; contarMsg(); vibrar(15);
-    const rapido = tokenGH ? await dispararAvisos() : false;
+    const rapido = await dispararAvisos(true);
     toast(rapido ? "📣 Enviado: llega en menos de un minuto" : "📣 Guardado: llega en los próximos 30 min");
   } catch (e) { $("msg-err").textContent = "No se pudo enviar: " + msg(e); }
   finally { $("msg-enviar").disabled = false; }
 });
 $("msg-token-ok").onclick = async () => {
   const t = $("msg-token").value.trim(); if (!t) return;
-  try { await FS.setDoc(FS.doc(db, "privado", "github"), { token: t }); $("msg-token").value = ""; toast("Llave guardada ✓"); }
+  try { await FS.setDoc(FS.doc(db, "config", "disparador"), { token: t }); $("msg-token").value = ""; toast("Llave guardada ✓"); }
   catch (e) { $("msg-err").textContent = "No se pudo guardar la llave: " + msg(e); }
 };
-$("msg-token-quitar").onclick = async () => { try { await FS.deleteDoc(FS.doc(db, "privado", "github")); toast("Llave quitada"); } catch {} };
+$("msg-token-quitar").onclick = async () => { try { await FS.deleteDoc(FS.doc(db, "config", "disparador")); toast("Llave quitada"); } catch {} };
 
 /* ---------- Chat del equipo: mensajes, fotos, videos cortos, archivos y propuestas con votos ----------
    Los archivos se guardan en Firestore partidos en pedazos (hasta 5 MB), porque el almacenamiento de archivos de Firebase pide tarjeta. */
@@ -819,6 +825,7 @@ $("chatFrm").addEventListener("submit", async ev => {
     } else b.set(ref, datos);
     await b.commit();
     $("chatTxt").value = ""; crecer(); $("chatAdjX").click(); if (chatProp) $("chatProp").click(); vibrar(10);
+    dispararAvisos();
     pintarChat(true);
   } catch (e) { $("chatErr").textContent = "No se pudo enviar: " + msg(e); }
   finally { $("chatEnviar").disabled = false; }
@@ -881,6 +888,7 @@ $("frm").addEventListener("submit", async ev => {
     p.catch(e => { $("status").textContent = e.code === "permission-denied" ? "No tienes permiso para editar." : "Un cambio no se pudo guardar."; toast("⚠️ No se pudo guardar"); });
     sel = data.fecha; const d = parse(sel); ver = new Date(d.getFullYear(), d.getMonth(), 1);
     $("dlg").close(); render(); vibrar(12);
+    dispararAvisos();
     toast(editId ? "Cambios guardados ✓" : fechas.length > 1 ? `${fechas.length} eventos creados ✓` : "Evento guardado ✓");
   } finally { $("f-guardar").disabled = false; }
 });

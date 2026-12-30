@@ -119,12 +119,12 @@ service cloud.firestore {
       }
     }
 
-    // Datos privados del admin (la llave de GitHub para mandar los mensajes al instante): nadie más los lee
-    match /privado/{doc} {
-      allow read, delete: if esAdmin();
+    // Llave para arrancar los avisos al momento (solo sirve para eso): la lee el equipo, solo el admin la cambia
+    match /config/disparador {
+      allow read: if delEquipo();
+      allow delete: if esAdmin();
       allow write: if esAdmin() && request.resource.data.keys().hasOnly(['token']) && request.resource.data.token is string;
     }
-
     match /solicitudes/{uid} {
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['email','fecha'])
