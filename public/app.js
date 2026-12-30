@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 17;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 18;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -52,6 +52,26 @@ function saludo() {
   const n = delDia(hoy()).length;
   return `${parte}${nombre ? ", " + nombre : ""} · ${n ? (n === 1 ? "1 evento hoy" : n + " eventos hoy") : "nada para hoy"}`;
 }
+
+/* ---------- Feriados de Puerto Rico ---------- */
+const nDia = (y, m, wd, n) => { const d = new Date(y, m, 1); d.setDate(1 + ((wd - d.getDay() + 7) % 7) + (n - 1) * 7); return key(d); };   // n-ésimo día de la semana del mes
+const ultimoDia = (y, m, wd) => { const d = new Date(y, m + 1, 0); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7)); return key(d); };
+const pascua = y => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+  h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+  mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mes - 1, dia); };
+const feriadosCache = {};
+function feriadosDe(y) {
+  if (feriadosCache[y]) return feriadosCache[y];
+  const f = (m, d) => `${y}-${pad(m)}-${pad(d)}`, vs = pascua(y); vs.setDate(vs.getDate() - 2);
+  return feriadosCache[y] = {
+    [f(1, 1)]: "Año Nuevo", [f(1, 6)]: "Día de Reyes", [nDia(y, 0, 1, 3)]: "Natalicio de Martin Luther King",
+    [nDia(y, 1, 1, 3)]: "Día de los Presidentes", [f(3, 22)]: "Abolición de la Esclavitud", [key(vs)]: "Viernes Santo",
+    [ultimoDia(y, 4, 1)]: "Día de la Recordación", [f(7, 4)]: "Independencia de EE. UU.", [f(7, 25)]: "Día de la Constitución",
+    [nDia(y, 8, 1, 1)]: "Día del Trabajo", [nDia(y, 9, 1, 2)]: "Día de la Raza", [f(11, 11)]: "Día del Veterano",
+    [f(11, 19)]: "Descubrimiento de Puerto Rico", [nDia(y, 10, 4, 4)]: "Acción de Gracias", [f(12, 25)]: "Navidad"
+  };
+}
+const feriado = k => feriadosDe(+k.slice(0, 4))[k] || "";
 
 /* ---------- Mensajito abajo (con Deshacer) ---------- */
 let toastTimer = null;
@@ -188,7 +208,8 @@ function escuchar() {
 const delDia = k => eventos.filter(e => e.fecha === k).sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99"));
 
 function render() {
-  $("mes").innerHTML = `<span>${MESES[ver.getMonth()]}</span><small>${ver.getFullYear()}</small>`;
+  $("mes").innerHTML = vista === "agenda" ? `<span>Agenda</span><small>LO QUE VIENE</small>` : `<span>${MESES[ver.getMonth()]}</span><small>${ver.getFullYear()}</small>`;
+  document.body.classList.toggle("en-agenda", vista === "agenda");
   const first = new Date(ver.getFullYear(), ver.getMonth(), 1);
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
   const t = hoy(); let h = "";
@@ -196,15 +217,19 @@ function render() {
     const d = new Date(start); d.setDate(start.getDate() + i); const k = key(d);
     if (i === 35 && d.getMonth() !== ver.getMonth()) break;
     const evs = delDia(k);
-    const cls = ["day", d.getMonth() !== ver.getMonth() ? "out" : "", k === t ? "hoy" : "", k === sel ? "sel" : "", k < t ? "past" : ""].join(" ");
-    h += `<button class="${cls}" data-k="${k}" aria-label="${esc(largo(k))}, ${evs.length} eventos"><span class="num">${d.getDate()}</span>` +
+    const fer = feriado(k);
+    const cls = ["day", d.getMonth() !== ver.getMonth() ? "out" : "", k === t ? "hoy" : "", k === sel ? "sel" : "", k < t ? "past" : "", fer ? "fer" : ""].join(" ");
+    h += `<button class="${cls}" data-k="${k}" aria-label="${esc(largo(k))}${fer ? ", feriado: " + esc(fer) : ""}, ${evs.length} eventos"${fer ? ` title="${esc(fer)}"` : ""}><span class="num">${d.getDate()}</span>` +
+      (fer ? `<span class="fer-txt">${esc(fer)}</span>` : "") +
       evs.slice(0, 3).map(e => `<span class="chip" style="--c:${color(e)}">${e.hora ? esc(hora12(e.hora)) + " " : ""}${esc(e.titulo)}</span>`).join("") +
       (evs.length > 3 ? `<span class="more">+${evs.length - 3} más</span>` : "") + `</button>`;
   }
   $("grid").innerHTML = h;
   $("diaTitulo").textContent = sel === t ? "Hoy, " + largo(sel) : largo(sel).replace(/^./, c => c.toUpperCase());
   const dl = delDia(sel);
-  $("diaLista").innerHTML = dl.length ? dl.map(e => item(e)).join("") : `<p class="empty">Nada planificado este día.</p>`;
+  const ferSel = feriado(sel);
+  $("diaLista").innerHTML = (ferSel ? `<p class="fer-dia">🇵🇷 Feriado: ${esc(ferSel)}</p>` : "") + (dl.length ? dl.map(e => item(e)).join("")
+    : `<p class="empty">Nada planificado este día.${puedoEditar ? " Toca el día otra vez o el botón + para añadir algo." : ""}</p>`);
   const prox = eventos.filter(e => e.fecha >= t).sort(ordenar).slice(0, 8);
   if ($("tipoDlg").open) pintarTipo();
   $("proximos").innerHTML = prox.length ? prox.map(e => item(e, true, true)).join("") : `<p class="empty">Todavía no hay eventos. Añadan la próxima grabación, reunión o publicación.</p>`;
@@ -221,7 +246,9 @@ function render() {
 function item(e, conFecha, conCuenta) {
   const det = [conFecha ? largo(e.fecha) : "", rango(e), e.lugar, e.quien].filter(Boolean).map(esc).join(" · ");
   const pill = conCuenta ? `<em class="cuenta${diasHasta(e.fecha) <= 1 ? " pronto" : ""}">${cuanto(e.fecha)}</em>` : "";
-  return `<button class="ev" data-id="${esc(e.id)}"><span class="b" style="--c:${color(e)}"></span><span><b>${esc(e.titulo)}${pill}</b>` +
+  const ts = e.tareas || [], hechas = ts.filter(x => x.ok).length;
+  const prog = ts.length ? `<em class="cuenta tareas${hechas === ts.length ? " listo" : ""}">✓ ${hechas}/${ts.length}</em>` : "";
+  return `<button class="ev" data-id="${esc(e.id)}"><span class="b" style="--c:${color(e)}"></span><span><b>${esc(e.titulo)}${pill}${prog}</b>` +
     `<small>${(TIPOS[e.tipo] || TIPOS.otro)[0]}${det ? " · " + det : ""}</small>${e.notas ? `<small class="nota">${esc(e.notas)}</small>` : ""}</span></button>`;
 }
 
@@ -233,7 +260,7 @@ function ponerVista(v) {
   $("vMes").setAttribute("aria-selected", v === "mes"); $("vAgenda").setAttribute("aria-selected", v === "agenda");
   $("calBox").hidden = v !== "mes"; $("agendaBox").hidden = v !== "agenda"; $("vistaHint").hidden = v !== "mes";
   try { localStorage.setItem("vista", v); } catch {}
-  if (v === "agenda") pintarAgenda();
+  render();
 }
 const sinAcentos = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function pintarAgenda() {
@@ -277,7 +304,43 @@ function pintarVer(e) {
     fila("👥", burbujas) + fila("📝", e.notas ? conEnlaces(e.notas).replace(/\n/g, "<br>") : "");
   $("v-autor").textContent = e.editadoPor ? "Último cambio: " + e.editadoPor.split("@")[0] : "";
   $("v-editar").hidden = !puedoEditar; $("v-dup").hidden = !puedoEditar;
+  pintarTareas(e);
 }
+// Pendientes del evento (lista para marcar)
+function pintarTareas(e) {
+  const ts = e.tareas || [], hechas = ts.filter(x => x.ok).length;
+  if (!ts.length && !puedoEditar) { $("v-tareas").innerHTML = ""; return; }
+  const enfocado = document.activeElement?.id === "v-tareaTxt", borrador = $("v-tareaTxt")?.value || "";
+  $("v-tareas").innerHTML = `<h3>Pendientes${ts.length ? ` <em class="cuenta tareas${hechas === ts.length ? " listo" : ""}">✓ ${hechas}/${ts.length}</em>` : ""}</h3>` +
+    (ts.length ? `<div class="barra"><i style="width:${Math.round(hechas / ts.length * 100)}%"></i></div>` : "") +
+    ts.map((x, i) => `<label class="tarea${x.ok ? " ok" : ""}"><input type="checkbox" data-i="${i}"${x.ok ? " checked" : ""}${puedoEditar ? "" : " disabled"}><span>${esc(x.t)}</span>` +
+      (puedoEditar ? `<button type="button" class="tarea-x" data-x="${i}" aria-label="Quitar pendiente">×</button>` : "") + `</label>`).join("") +
+    (puedoEditar ? `<form class="tarea-add" id="v-tareaFrm"><input id="v-tareaTxt" maxlength="80" placeholder="Añadir pendiente (ej. llevar micrófonos)" autocomplete="off" enterkeyhint="done"><button class="add small" type="submit" aria-label="Añadir">+</button></form>` : "");
+  if (borrador) $("v-tareaTxt").value = borrador;
+  if (enfocado) $("v-tareaTxt").focus();
+}
+function guardarTareas(ts) {
+  const e = eventoVer(); if (!e) return;
+  if (DEMO) { e.tareas = ts; render(); return; }
+  e.tareas = ts; pintarVer(e);   // se ve al momento; Firebase lo confirma después
+  FS.updateDoc(FS.doc(col, e.id), { tareas: ts }).catch(() => toast("⚠️ No se pudo guardar el pendiente"));
+}
+$("v-tareas").addEventListener("change", ev => {
+  const i = ev.target.dataset?.i; if (i === undefined) return;
+  const ts = (eventoVer()?.tareas || []).map((x, n) => n === +i ? { ...x, ok: ev.target.checked } : x);
+  if (ev.target.checked) vibrar(8);
+  guardarTareas(ts);
+});
+$("v-tareas").addEventListener("click", ev => {
+  const x = ev.target.closest("[data-x]"); if (!x) return; ev.preventDefault();
+  guardarTareas((eventoVer()?.tareas || []).filter((_, n) => n !== +x.dataset.x));
+});
+$("v-tareas").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const t = $("v-tareaTxt").value.trim(); if (!t) return;
+  const ts = [...(eventoVer()?.tareas || []), { t, ok: false }].slice(0, 40);
+  $("v-tareaTxt").value = ""; guardarTareas(ts); $("v-tareaTxt")?.focus();
+});
 function verEvento(e) { verId = e.id; pintarVer(e); $("verDlg").showModal(); }
 const eventoVer = () => eventos.find(x => x.id === verId);
 $("v-cerrar").onclick = () => $("verDlg").close();
@@ -406,8 +469,10 @@ $("avisosBtn").onclick = async () => {
 }
 
 /* ---------- Crear / editar ---------- */
+let formTareas = null;
 function abrir(e, duplicando) {
   editId = e?.id || null;
+  formTareas = e?.tareas?.length ? (duplicando ? e.tareas.map(x => ({ t: x.t, ok: false })) : e.tareas) : null;
   $("frmTitulo").textContent = editId ? "Editar evento" : duplicando ? "Duplicar evento" : "Nuevo evento";
   $("f-titulo").value = e?.titulo || ""; $("f-fecha").value = e?.fecha || sel; $("f-hora").value = e?.hora || ""; $("f-fin").value = e?.fin || "";
   ponerTipo(e?.tipo || "grabacion"); $("f-lugar").value = e?.lugar || ""; $("f-quien").value = e?.quien || ""; $("f-notas").value = e?.notas || "";
@@ -517,6 +582,9 @@ $("frm").addEventListener("submit", async ev => {
     lugar: $("f-lugar").value.trim(), quien: $("f-quien").value.trim(), notas: $("f-notas").value.trim(),
     editadoPor: auth?.currentUser?.email || "", editado: DEMO ? null : FS.serverTimestamp() };
   if (fin) data.fin = fin;
+  // Mantener los pendientes (al editar, los más recientes; al duplicar, sin marcar)
+  const ts = editId ? eventos.find(x => x.id === editId)?.tareas : formTareas;
+  if (ts?.length) data.tareas = ts;
   if (!data.titulo || !data.fecha) { $("f-err").textContent = "Pon un título y una fecha."; return; }
   if (fin && fin <= hora) { $("f-err").textContent = "La hora de fin tiene que ser después del comienzo."; return; }
   // Repetir: crea varias copias (cada semana, cada 2 semanas o cada mes)
