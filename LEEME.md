@@ -39,3 +39,14 @@ Cada persona crea su cuenta en la app con el correo que está en la lista y una 
   - **Solo ver:** ve el calendario sin cambiar nada.
   - Para cambiarle el nivel a alguien, se toca el botón de su nivel en la lista.
 - La regla que dice quién es el admin está en `firestore.rules` (función `esAdmin`) y en `app.js` (constante `ADMIN`).
+
+## Qué tiene la app (versión 20)
+- **Mes / Agenda**: dos vistas (la app recuerda cuál usaste). En Mes se desliza ← → para cambiar de mes. Agenda tiene buscador y "ver eventos que ya pasaron".
+- **Ficha del evento** (tocar un evento): hora de inicio y fin, lugar con enlace a Google Maps, personas como burbujas, notas con enlaces, botones Compartir / Calendario (Google o .ics en iPhone) / Duplicar.
+- **¿Vas?**: cada persona marca "Voy" o "No puedo" (también los de "solo ver").
+- **Pendientes**: lista para marcar dentro de cada evento, con barra de progreso (✓ 2/5 también sale en la lista).
+- **Comentarios**: todo el equipo comenta; cada quien borra los suyos (el admin, cualquiera).
+- **Crear eventos**: tipos con emoji, Desde/Hasta, aviso si choca con otro evento, repetir cada semana / 2 semanas / mes (hasta 12), sugerencias de lugares y personas.
+- **Deshacer** al borrar un evento. Atajos en computadora: ← → H N A M /.
+- **Feriados de Puerto Rico** marcados en rojo.
+- **Avisos al celular**: 1 día antes, ~1 hora antes, 7pm la noche antes (eventos sin hora), cambios de otros, comentarios nuevos y resumen de la semana los domingos a las 7pm.
