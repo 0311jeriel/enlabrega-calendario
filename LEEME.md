@@ -50,3 +50,9 @@ Cada persona crea su cuenta en la app con el correo que está en la lista y una 
 - **Deshacer** al borrar un evento. Atajos en computadora: ← → H N A M /.
 - **Feriados de Puerto Rico** marcados en rojo.
 - **Avisos al celular**: 1 día antes, ~1 hora antes, 7pm la noche antes (eventos sin hora), cambios de otros, comentarios nuevos y resumen de la semana los domingos a las 7pm.
+
+## Chat, mensajes al equipo y avisos al instante (v28–v31)
+- **Chat** (pestaña al lado de Mes y Agenda): texto, fotos, videos cortos y archivos de hasta 5 MB, y propuestas con votos 👍/👎. Los archivos se guardan partidos en Firestore (`chat/{id}/partes`). Cada quien borra lo suyo; Jeriel puede borrar todo.
+- **📣 Mensaje al equipo** (solo Jeriel, en el perfil): le manda una notificación a todos y además sale arriba en la app por 3 días.
+- **Avisos al instante:** la app de cada persona arranca los avisos de GitHub en el momento en que alguien usa el chat, comenta o guarda un evento. Para eso usa la llave guardada en `config/disparador`: solo puede arrancar los avisos y no vence. Si se borra, todo sigue llegando en la vuelta de cada 30 minutos.
+- El proyecto de GitHub es **público** para no tener límite de minutos. Las llaves secretas están en los Secrets de GitHub y en `avisos/.secretos` (que no se sube).
