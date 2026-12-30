@@ -175,3 +175,4 @@ img{-webkit-user-drag:none;pointer-events:none}
 #carga-retry{min-width:160px;margin-top:8px}
 .perfil-nota{margin:-2px 0 4px;font-size:12px;color:var(--mute);line-height:1.4}
 .perfil-nota:empty{display:none}
+.version{color:var(--mute);font-size:11px;opacity:.7}

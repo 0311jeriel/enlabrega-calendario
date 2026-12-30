@@ -6,6 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
+const VERSION = 12;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -27,6 +28,7 @@ let eventos = [];
 let editId = null;
 let unsub = null;
 
+$("version").textContent = "Versión " + VERSION;
 $("legend").innerHTML = Object.entries(TIPOS).map(([k, [n, c]]) => `<button type="button" data-tipo="${k}" aria-label="Ver todos: ${n}"><i style="--c:${c}"></i>${n}</button>`).join("");
 $("f-tipo").innerHTML = Object.entries(TIPOS).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join("");
 
