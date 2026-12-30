@@ -12,6 +12,7 @@ const VAPID_PUBLICA = "BDf88vTyBfrpAvRM0WVmFCx5MQttgncxcynkDaTigGUgwpcdKsclRsmJ2
 const URL_APP = "https://enlabrega-calendario.web.app/";
 const ZONA = "-04:00";                         // Puerto Rico (no cambia de hora)
 const PRUEBA = process.argv.includes("--prueba");   // solo muestra lo que mandaría
+const PING = process.env.PING === "true";            // manda una notificación de prueba a todos
 const TIPOS = { grabacion: "Grabación", reunion: "Reunión", publicacion: "Publicación", entrevista: "Entrevista", otro: "Otro" };
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -49,6 +50,8 @@ async function main() {
   const enviadosRef = db.collection("avisosEnviados");
   const yaEnviado = async clave => (await enviadosRef.doc(clave).get()).exists;
   const mensajes = [];   // {clave, para: (email)=>bool, title, body, url, tag}
+  if (PING) mensajes.push({ clave: `ping__${ahora.getTime()}`, para: () => true, url: URL_APP, tag: "ping",
+    title: "En La Brega · Calendario", body: "¡Las notificaciones funcionan! ✅" });
 
   for (const e of eventos) {
     if (!e.fecha) continue;

@@ -4,7 +4,12 @@ name: Avisos del calendario
 on:
   schedule:
     - cron: "*/30 * * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      ping:
+        description: "Mandar una notificación de prueba a todos"
+        type: boolean
+        default: false
 concurrency:
   group: avisos
   cancel-in-progress: false
@@ -27,3 +32,4 @@ jobs:
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
           VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
+          PING: ${{ inputs.ping }}
