@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 21;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 22;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -719,17 +719,30 @@ if (DEMO) {
 }
 
 /* ---------- Arranque con pantalla de carga, plan B y aviso de errores ---------- */
-// La animación de entrada dura ~1.4 s: si la app abre más rápido, espera a que termine el corte
-const T0 = performance.now(), QUIETO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Entrada: el video del logo (la podadora corta la tilde). La app espera a que termine;
+// tocarlo lo salta. Si el teléfono no deja reproducirlo (ahorro de batería), sale el logo quieto sin esperar.
+const QUIETO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const vid = $("introVid");
+let videoListo = QUIETO;
+if (vid) {
+  if (QUIETO) { vid.removeAttribute("autoplay"); vid.pause(); }
+  const fin = () => { videoListo = true; esperandoVideo?.(); };
+  vid.addEventListener("ended", fin);
+  vid.addEventListener("error", fin, true);
+  vid.addEventListener("click", () => { vid.pause(); fin(); });
+  vid.play?.()?.catch(fin);
+  setTimeout(fin, 6000);   // por si acaso: nunca más de 6 segundos
+} else videoListo = true;
+let esperandoVideo = null;
 function quitarCarga(luego) {
-  const falta = QUIETO ? 0 : Math.max(0, 1700 - (performance.now() - T0));
-  setTimeout(() => {
+  const salir = () => {
+    esperandoVideo = null;
     if (QUIETO) { $("cargando").hidden = true; luego(); return; }
     $("cargando").classList.add("fuera");
     setTimeout(() => { $("cargando").hidden = true; $("cargando").classList.remove("fuera"); luego(); }, 280);
-  }, falta);
-}
-async function arrancar() {
+  };
+  if (videoListo) salir(); else esperandoVideo = salir;
+}async function arrancar() {
   $("cargando").hidden = false;
   const lento = setTimeout(() => { $("carga-msg").textContent = "Está tardando más de lo normal…"; $("carga-retry").hidden = false; }, 12000);
   try {
