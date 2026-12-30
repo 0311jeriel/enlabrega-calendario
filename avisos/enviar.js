@@ -3,6 +3,7 @@
 //   - 1 día antes y ~1 hora antes de cada evento con hora
 //   - la noche antes (7:00 pm) si el evento no tiene hora
 //   - cuando alguien añade o cambia un evento (a todos menos a quien lo hizo)
+//   - los domingos desde las 7:00 pm, un resumen de la semana que viene
 // Secretos (en GitHub, nunca en el código): FIREBASE_SA, VAPID_PRIVADA.
 import admin from "firebase-admin";
 import webpush from "web-push";
@@ -55,6 +56,20 @@ async function main() {
   const mensajes = [];   // {clave, para: (email)=>bool, title, body, url, tag}
   if (PING) mensajes.push({ clave: `ping__${ahora.getTime()}`, para: () => true, url: URL_APP, tag: "ping",
     title: "En La Brega · Calendario", body: "¡Las notificaciones funcionan! ✅" });
+
+  // Resumen de la semana: los domingos desde las 7:00 pm (hora de PR), una vez por semana
+  const pr = new Date(ahora.getTime() - 4 * HORA);                        // "reloj" de Puerto Rico en UTC
+  if (pr.getUTCDay() === 0 && pr.getUTCHours() >= 19) {
+    const hoyPR = pr.toISOString().slice(0, 10);
+    const en7 = new Date(pr.getTime() + 7 * 24 * HORA).toISOString().slice(0, 10);
+    const semana = eventos.filter(e => e.fecha > hoyPR && e.fecha <= en7).sort((a, b) => (a.fecha + (a.hora || "99")).localeCompare(b.fecha + (b.hora || "99")));
+    if (semana.length) {
+      const lineas = semana.slice(0, 5).map(e => `${em(e)} ${fechaCorta(e.fecha)}${e.hora ? " " + hora12(e.hora) : ""} · ${e.titulo}`);
+      if (semana.length > 5) lineas.push(`…y ${semana.length - 5} más`);
+      mensajes.push({ clave: `semana__${hoyPR}`, para: () => true, url: URL_APP, tag: "semana",
+        title: `📆 Tu semana en La Brega · ${semana.length} ${semana.length === 1 ? "evento" : "eventos"}`, body: lineas.join("\n") });
+    }
+  }
 
   for (const e of eventos) {
     if (!e.fecha) continue;

@@ -250,3 +250,14 @@ img{-webkit-user-drag:none;pointer-events:none}
 /* Sin internet */
 body.offline .status{color:#e0a33f}
 body.offline .status::before{background:#e0a33f;box-shadow:0 0 8px #e0a33f}
+
+/* Personas como burbujas */
+.caras{display:flex;flex-wrap:wrap;gap:6px}
+.cara{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:3px 10px 3px 3px;font-size:13px;font-weight:600}
+.cara b{width:24px;height:24px;border-radius:99px;display:grid;place-items:center;font-size:10px;font-weight:800;color:#fff;background:hsl(var(--h) 55% 42%)}
+/* Ojito de la contraseña */
+.pass{position:relative;display:block}
+.pass input{padding-right:48px}
+.pass button{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:38px;width:40px;padding:0;background:none;font-size:18px;opacity:.5;filter:grayscale(1)}
+.pass button.on{opacity:1;filter:none}
+.ver h2:focus{outline:none}

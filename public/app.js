@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 16;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 17;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -43,6 +43,15 @@ const rango = e => e.hora ? hora12(e.hora) + (e.fin ? " – " + hora12(e.fin) : 
 const conEnlaces = s => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.length > 40 ? u.slice(0, 38) + "…" : u}</a>`);
 const ordenar = (a, b) => (a.fecha + (a.hora || "99")).localeCompare(b.fecha + (b.hora || "99"));
 const vibrar = ms => { try { navigator.vibrate?.(ms); } catch {} };
+
+// Saludo con el nombre (lo saca del correo si contiene un nombre del equipo) y lo que hay hoy
+function saludo() {
+  const correo = (auth?.currentUser?.email || "").toLowerCase();
+  const nombre = EQUIPO_NOMBRES.find(n => n !== "Todos" && correo.includes(n.toLowerCase())) || "";
+  const h = new Date().getHours(), parte = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+  const n = delDia(hoy()).length;
+  return `${parte}${nombre ? ", " + nombre : ""} · ${n ? (n === 1 ? "1 evento hoy" : n + " eventos hoy") : "nada para hoy"}`;
+}
 
 /* ---------- Mensajito abajo (con Deshacer) ---------- */
 let toastTimer = null;
@@ -89,6 +98,7 @@ $("l-olvide").onclick = async () => {
   try { await FA.sendPasswordResetEmail(auth, email); $("l-err").textContent = "Te enviamos un correo para cambiar la contraseña."; }
   catch (e) { $("l-err").textContent = msg(e); }
 };
+$("l-ojo").onclick = () => { const p = $("l-pass"), ver = p.type === "password"; p.type = ver ? "text" : "password"; $("l-ojo").classList.toggle("on", ver); $("l-ojo").setAttribute("aria-label", ver ? "Esconder contraseña" : "Ver contraseña"); };
 $("salir").onclick = () => { $("perfilDlg").close(); if (auth) FA.signOut(auth); else location.search = ""; };
 
 function alEntrar(user) {
@@ -160,7 +170,7 @@ function escuchar() {
     eventos = s.docs.map(d => ({ id: d.id, ...d.data() }));
     if (!s.metadata.fromCache) {
       clearTimeout(timer);
-      $("status").textContent = eventos.length ? "Al día · los cambios de todos salen al momento." : "Listo · añadan el primer evento.";
+      $("status").textContent = eventos.length ? saludo() : "Listo · añadan el primer evento.";
     }
     render();
   }, e => {
@@ -261,7 +271,10 @@ function pintarVer(e) {
   $("v-titulo").textContent = e.titulo;
   $("v-cuando").innerHTML = `${esc(largo(e.fecha).replace(/^./, x => x.toUpperCase()))}${e.hora ? " · " + esc(rango(e)) : ""} <em class="cuenta${diasHasta(e.fecha) <= 1 && diasHasta(e.fecha) >= 0 ? " pronto" : ""}">${cuanto(e.fecha)}</em>`;
   const fila = (ico, txt) => txt ? `<div class="fila"><span>${ico}</span><p>${txt}</p></div>` : "";
-  $("v-filas").innerHTML = fila("📍", esc(e.lugar)) + fila("👥", esc(e.quien)) + fila("📝", e.notas ? conEnlaces(e.notas).replace(/\n/g, "<br>") : "");
+  const personas = (e.quien || "").split(/,| y /).map(s => s.trim()).filter(Boolean);
+  const burbujas = personas.length ? `<span class="caras">${personas.map(p => `<span class="cara" style="--h:${[...p.toLowerCase()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) * 47 % 360}"><b>${esc(p.slice(0, 2).toUpperCase())}</b>${esc(p)}</span>`).join("")}</span>` : "";
+  $("v-filas").innerHTML = fila("📍", e.lugar ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.lugar)}" target="_blank" rel="noopener noreferrer">${esc(e.lugar)}</a>` : "") +
+    fila("👥", burbujas) + fila("📝", e.notas ? conEnlaces(e.notas).replace(/\n/g, "<br>") : "");
   $("v-autor").textContent = e.editadoPor ? "Último cambio: " + e.editadoPor.split("@")[0] : "";
   $("v-editar").hidden = !puedoEditar; $("v-dup").hidden = !puedoEditar;
 }
