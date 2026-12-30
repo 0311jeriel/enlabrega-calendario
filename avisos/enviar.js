@@ -104,6 +104,20 @@ async function main() {
     }
   }
 
+  // Comentarios nuevos (de eventos de la última semana en adelante): a todos menos a quien comentó
+  if (ultima) {
+    const NOMBRES = ["Jeriel", "Karyan", "Ana", "Isa", "Victor"];
+    const nombre = c => NOMBRES.find(n => c.includes(n.toLowerCase())) || c.split("@")[0];
+    for (const e of eventos.filter(e => e.fecha && inicio(e) > ahora - 7 * 24 * HORA)) {
+      const coms = await db.collection(`eventos/${e.id}/comentarios`).where("creado", ">", admin.firestore.Timestamp.fromDate(ultima)).get();
+      for (const d of coms.docs) {
+        const c = d.data(), autor = (c.email || "").toLowerCase();
+        mensajes.push({ clave: `${e.id}__com__${d.id}`, para: m => m !== autor, url: `${URL_APP}?dia=${e.fecha}`, tag: `com-${e.id}`,
+          title: `💬 ${nombre(autor)} · ${e.titulo}`, body: String(c.texto || "").slice(0, 160) });
+      }
+    }
+  }
+
   let mandados = 0, borradas = 0;
   for (const m of mensajes) {
     if (await yaEnviado(m.clave)) continue;

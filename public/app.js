@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 19;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 20;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -341,7 +341,7 @@ $("v-tareas").addEventListener("submit", ev => {
   const ts = [...(eventoVer()?.tareas || []), { t, ok: false }].slice(0, 40);
   $("v-tareaTxt").value = ""; guardarTareas(ts); $("v-tareaTxt")?.focus();
 });
-function verEvento(e) { verId = e.id; asistencia = []; pintarVer(e); escucharAsistencia(e.id); $("verDlg").showModal(); }
+function verEvento(e) { verId = e.id; asistencia = []; comentarios = []; $("v-comTxt").value = ""; pintarVer(e); escucharAsistencia(e.id); escucharComentarios(e.id); $("verDlg").showModal(); }
 
 /* ---------- ¿Vas? (asistencia de cada persona) ---------- */
 let asistencia = [], unsubAsis = null;
@@ -378,7 +378,43 @@ async function responder(va) {
 }
 $("v-voy").onclick = () => responder(true);
 $("v-novoy").onclick = () => responder(false);
-$("verDlg").addEventListener("close", () => { unsubAsis?.(); unsubAsis = null; });
+$("verDlg").addEventListener("close", () => { unsubAsis?.(); unsubAsis = null; unsubCom?.(); unsubCom = null; });
+
+/* ---------- Comentarios del evento ---------- */
+let comentarios = [], unsubCom = null;
+const demoCom = { a: [{ id: "c1", email: "karyan@demo", texto: "Yo llevo el trípode 🎥", creado: new Date(Date.now() - 36e5) }] };
+const haceCuanto = d => { if (!d) return "ahora"; const s = (Date.now() - d) / 1000; return s < 60 ? "ahora" : s < 3600 ? `hace ${Math.floor(s / 60)} min` : s < 86400 ? `hace ${Math.floor(s / 3600)} h` : `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`; };
+function escucharComentarios(id) {
+  unsubCom?.(); unsubCom = null;
+  if (DEMO) { comentarios = demoCom[id] || []; pintarComentarios(); return; }
+  unsubCom = FS.onSnapshot(FS.query(FS.collection(db, "eventos", id, "comentarios"), FS.orderBy("creado")), s => {
+    comentarios = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }), creado: d.data({ serverTimestamps: "estimate" }).creado?.toDate?.() }));
+    pintarComentarios();
+  }, () => { $("v-coms").hidden = true; });
+}
+function pintarComentarios() {
+  $("v-coms").hidden = false;
+  const yo = (DEMO ? "jeriel@demo" : auth?.currentUser?.email || "").toLowerCase();
+  $("v-comLista").innerHTML = comentarios.length ? comentarios.map(c => {
+    const mio = (c.email || "").toLowerCase() === yo;
+    return `<div class="com${mio ? " mio" : ""}"><div class="com-cab"><b>${esc(nombreDe(c.email))}</b><small>${haceCuanto(c.creado)}</small>` +
+      (mio || soyAdmin ? `<button type="button" class="tarea-x" data-com="${esc(c.id)}" aria-label="Borrar comentario">×</button>` : "") +
+      `</div><p>${conEnlaces(c.texto)}</p></div>`; }).join("") : `<p class="empty">Sin comentarios. ¿Algo que el equipo deba saber?</p>`;
+}
+$("v-comFrm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const texto = $("v-comTxt").value.trim(), e = eventoVer(); if (!texto || !e) return;
+  $("v-comTxt").value = "";
+  if (DEMO) { (demoCom[e.id] ||= []).push({ id: "c" + Date.now(), email: "jeriel@demo", texto, creado: new Date() }); comentarios = demoCom[e.id]; pintarComentarios(); return; }
+  try { await FS.addDoc(FS.collection(db, "eventos", e.id, "comentarios"), { email: (auth.currentUser.email || "").toLowerCase(), texto: texto.slice(0, 300), creado: FS.serverTimestamp() }); }
+  catch { $("v-comTxt").value = texto; toast("⚠️ No se pudo enviar el comentario"); }
+});
+$("v-comLista").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-com]"); if (!b) return;
+  const e = eventoVer(); if (!e) return;
+  if (DEMO) { demoCom[e.id] = (demoCom[e.id] || []).filter(c => c.id !== b.dataset.com); comentarios = demoCom[e.id]; pintarComentarios(); return; }
+  FS.deleteDoc(FS.doc(db, "eventos", e.id, "comentarios", b.dataset.com)).catch(() => toast("⚠️ No se pudo borrar"));
+});
 const eventoVer = () => eventos.find(x => x.id === verId);
 $("v-cerrar").onclick = () => $("verDlg").close();
 $("verDlg").addEventListener("click", ev => { if (ev.target === $("verDlg")) $("verDlg").close(); });

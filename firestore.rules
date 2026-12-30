@@ -49,6 +49,16 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Comentarios: todo el equipo comenta; cada quien borra los suyos (el admin puede borrar cualquiera)
+    match /eventos/{id}/comentarios/{cid} {
+      allow read: if delEquipo();
+      allow create: if delEquipo()
+        && request.resource.data.keys().hasOnly(['email','texto','creado'])
+        && request.resource.data.email == correo()
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 300;
+      allow delete: if request.auth != null && (resource.data.email == correo() || esAdmin());
+    }
+
     // Lista del equipo: todos los miembros la pueden leer, solo el admin la cambia
     match /config/equipo {
       allow read: if delEquipo();
