@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 32;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 33;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -1031,3 +1031,32 @@ addEventListener("unhandledrejection", ev => { if (!$("app").hidden || !$("login
 
 /* ---------- App instalable ---------- */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---------- Se actualiza sola ----------
+   El iPhone no deja recargar la app a mano y la "despierta" como estaba, así que cada vez que se abre o se
+   vuelve a ella revisa version.json; si hay una versión nueva, se recarga sola (si no estás escribiendo algo). */
+let revisandoVersion = false;
+async function revisarVersion() {
+  if (DEMO || revisandoVersion || !navigator.onLine) return;
+  revisandoVersion = true;
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    const nueva = r.ok ? (await r.json()).v : 0;
+    if (nueva > VERSION) {
+      let ya = 0; try { ya = +sessionStorage.getItem("recargadoA") || 0; } catch {}
+      if (ya >= nueva) return;   // ya lo intentó: no se queda recargando en círculo
+      const ocupado = document.querySelector("dialog[open]") || $("chatTxt").value.trim() || chatArchivo;
+      if (ocupado) { toast("✨ Hay una versión nueva", "Actualizar", () => actualizarYa(nueva)); return; }
+      actualizarYa(nueva);
+    }
+  } catch {} finally { revisandoVersion = false; }
+}
+async function actualizarYa(nueva) {
+  try { sessionStorage.setItem("recargadoA", String(nueva)); } catch {}
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  location.reload();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) revisarVersion(); });
+addEventListener("focus", () => revisarVersion());
+setInterval(() => { if (!document.hidden) revisarVersion(); }, 15 * 60 * 1000);
+setTimeout(revisarVersion, 1500);
