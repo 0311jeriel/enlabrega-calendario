@@ -62,9 +62,23 @@
   </header>
 
   <main><div class="layout">
-    <div class="cal">
-      <div class="dow"><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div></div>
-      <div class="grid" id="grid"></div>
+    <div class="col">
+      <div class="vista">
+        <div class="seg" role="tablist">
+          <button type="button" id="vMes" class="on" role="tab" aria-selected="true">Mes</button>
+          <button type="button" id="vAgenda" role="tab" aria-selected="false">Agenda</button>
+        </div>
+        <span class="vista-hint" id="vistaHint">Desliza ← → para cambiar de mes</span>
+      </div>
+      <div class="cal" id="calBox">
+        <div class="dow"><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div></div>
+        <div class="grid" id="grid"></div>
+      </div>
+      <div class="agenda" id="agendaBox" hidden>
+        <input id="buscar" type="search" placeholder="🔎  Buscar por título, lugar, persona o nota" autocomplete="off" enterkeyhint="search">
+        <div id="agendaLista"></div>
+        <button type="button" class="ghost2 pasados-btn" id="verPasados">Ver eventos que ya pasaron</button>
+      </div>
     </div>
     <aside>
       <div class="box"><h2 id="diaTitulo">Hoy</h2><div id="diaLista"></div></div>
@@ -78,15 +92,23 @@
 <dialog id="dlg"><form id="frm">
   <h2 id="frmTitulo">Nuevo evento</h2>
   <label>Título<input id="f-titulo" required maxlength="80" placeholder="Grabación episodio 2"></label>
+  <div class="tipos" id="f-tipos" role="radiogroup" aria-label="Tipo"></div>
+  <select id="f-tipo" hidden></select>
+  <label>Fecha<input id="f-fecha" type="date" required></label>
   <div class="row">
-    <label>Fecha<input id="f-fecha" type="date" required></label>
-    <label>Hora<input id="f-hora" type="time"></label>
+    <label>Desde<input id="f-hora" type="time"></label>
+    <label>Hasta<input id="f-fin" type="time"></label>
   </div>
-  <div class="row">
-    <label>Tipo<select id="f-tipo"></select></label>
-    <label>Lugar<input id="f-lugar" maxlength="60" placeholder="Estudio"></label>
+  <p class="choque" id="f-choque" hidden></p>
+  <div class="row" id="f-repRow">
+    <label>Repetir<select id="f-rep">
+      <option value="">No se repite</option><option value="7">Cada semana</option>
+      <option value="14">Cada 2 semanas</option><option value="mes">Cada mes</option></select></label>
+    <label id="f-vecesLbl" hidden>Cuántas veces<input id="f-veces" type="number" min="2" max="12" value="4" inputmode="numeric"></label>
   </div>
-  <label>Quiénes van<input id="f-quien" maxlength="80" placeholder="Jeriel, Karyan, Ana"></label>
+  <label>Lugar<input id="f-lugar" maxlength="60" placeholder="Estudio" list="dl-lugar" autocomplete="off"></label>
+  <label>Quiénes van<input id="f-quien" maxlength="80" placeholder="Jeriel, Karyan, Ana" list="dl-quien" autocomplete="off"></label>
+  <datalist id="dl-lugar"></datalist><datalist id="dl-quien"></datalist>
   <label>Notas<textarea id="f-notas" maxlength="500"></textarea></label>
   <p class="autor" id="f-autor"></p>
   <p class="err" id="f-err"></p>
@@ -96,6 +118,25 @@
     <button type="submit" class="add" id="f-guardar">Guardar</button>
   </div>
 </form></dialog>
+
+<!-- Ficha de un evento (se abre al tocarlo) -->
+<dialog id="verDlg"><div class="ver">
+  <span class="ver-tipo" id="v-tipo"></span>
+  <h2 id="v-titulo"></h2>
+  <p class="ver-cuando" id="v-cuando"></p>
+  <div class="ver-filas" id="v-filas"></div>
+  <p class="autor" id="v-autor"></p>
+  <div class="ver-acc">
+    <button type="button" class="ghost2" id="v-compartir">↗ Compartir</button>
+    <button type="button" class="ghost2" id="v-cal">📅 Calendario</button>
+    <button type="button" class="ghost2" id="v-dup">⧉ Duplicar</button>
+  </div>
+  <button type="button" class="link ics" id="v-ics">o bajar archivo .ics (iPhone, Outlook)</button>
+  <div class="acts"><button type="button" class="cancel" id="v-cerrar">Cerrar</button><button type="button" class="add" id="v-editar">Editar</button></div>
+</div></dialog>
+
+<!-- Mensajito abajo (Guardado, Deshacer…) -->
+<div id="toast" class="toast" role="status" hidden><span id="toast-txt"></span><button type="button" id="toast-btn" hidden></button></div>
 
 <!-- Aviso para instalarla como app (solo sale en el navegador, no cuando ya está instalada) -->
 <div id="instalar" class="instalar" hidden>

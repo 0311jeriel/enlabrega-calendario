@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 15;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 16;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -31,6 +31,27 @@ let unsub = null;
 if ($("version")) $("version").textContent = "Versión " + VERSION;
 $("legend").innerHTML = Object.entries(TIPOS).map(([k, [n, c]]) => `<button type="button" data-tipo="${k}" aria-label="Ver todos: ${n}"><i style="--c:${c}"></i>${n}</button>`).join("");
 $("f-tipo").innerHTML = Object.entries(TIPOS).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join("");
+$("f-tipos").innerHTML = Object.entries(TIPOS).map(([k, [n, c]]) => `<button type="button" role="radio" data-t="${k}" style="--c:${c}">${n}</button>`).join("");
+const ponerTipo = t => { $("f-tipo").value = t; for (const b of $("f-tipos").children) { const on = b.dataset.t === t; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); } };
+$("f-tipos").addEventListener("click", ev => { const b = ev.target.closest("[data-t]"); if (b && !b.disabled) ponerTipo(b.dataset.t); });
+
+/* ---------- Ayudas de fechas y texto ---------- */
+const EQUIPO_NOMBRES = ["Jeriel", "Karyan", "Ana", "Isa", "Victor", "Todos"];
+const diasHasta = k => Math.round((parse(k) - parse(hoy())) / 864e5);
+const cuanto = k => { const n = diasHasta(k); return n === 0 ? "Hoy" : n === 1 ? "Mañana" : n === -1 ? "Ayer" : n > 1 ? `en ${n} días` : `hace ${-n} días`; };
+const rango = e => e.hora ? hora12(e.hora) + (e.fin ? " – " + hora12(e.fin) : "") : "";
+const conEnlaces = s => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.length > 40 ? u.slice(0, 38) + "…" : u}</a>`);
+const ordenar = (a, b) => (a.fecha + (a.hora || "99")).localeCompare(b.fecha + (b.hora || "99"));
+const vibrar = ms => { try { navigator.vibrate?.(ms); } catch {} };
+
+/* ---------- Mensajito abajo (con Deshacer) ---------- */
+let toastTimer = null;
+function toast(txt, accion, fn) {
+  $("toast-txt").textContent = txt;
+  const b = $("toast-btn"); b.hidden = !accion; b.textContent = accion || ""; b.onclick = () => { $("toast").hidden = true; fn?.(); };
+  $("toast").hidden = false; $("toast").classList.remove("sale"); void $("toast").offsetWidth; $("toast").classList.add("sale");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, accion ? 6000 : 2500);
+}
 
 /* ---------- Entrada ---------- */
 const errores = {
@@ -165,7 +186,7 @@ function render() {
     const d = new Date(start); d.setDate(start.getDate() + i); const k = key(d);
     if (i === 35 && d.getMonth() !== ver.getMonth()) break;
     const evs = delDia(k);
-    const cls = ["day", d.getMonth() !== ver.getMonth() ? "out" : "", k === t ? "hoy" : "", k === sel ? "sel" : ""].join(" ");
+    const cls = ["day", d.getMonth() !== ver.getMonth() ? "out" : "", k === t ? "hoy" : "", k === sel ? "sel" : "", k < t ? "past" : ""].join(" ");
     h += `<button class="${cls}" data-k="${k}" aria-label="${esc(largo(k))}, ${evs.length} eventos"><span class="num">${d.getDate()}</span>` +
       evs.slice(0, 3).map(e => `<span class="chip" style="--c:${color(e)}">${e.hora ? esc(hora12(e.hora)) + " " : ""}${esc(e.titulo)}</span>`).join("") +
       (evs.length > 3 ? `<span class="more">+${evs.length - 3} más</span>` : "") + `</button>`;
@@ -174,16 +195,115 @@ function render() {
   $("diaTitulo").textContent = sel === t ? "Hoy, " + largo(sel) : largo(sel).replace(/^./, c => c.toUpperCase());
   const dl = delDia(sel);
   $("diaLista").innerHTML = dl.length ? dl.map(e => item(e)).join("") : `<p class="empty">Nada planificado este día.</p>`;
-  const prox = eventos.filter(e => e.fecha >= t)
-    .sort((a, b) => (a.fecha + (a.hora || "99")).localeCompare(b.fecha + (b.hora || "99"))).slice(0, 8);
+  const prox = eventos.filter(e => e.fecha >= t).sort(ordenar).slice(0, 8);
   if ($("tipoDlg").open) pintarTipo();
-  $("proximos").innerHTML = prox.length ? prox.map(e => item(e, true)).join("") : `<p class="empty">Todavía no hay eventos. Añadan la próxima grabación, reunión o publicación.</p>`;
+  $("proximos").innerHTML = prox.length ? prox.map(e => item(e, true, true)).join("") : `<p class="empty">Todavía no hay eventos. Añadan la próxima grabación, reunión o publicación.</p>`;
+  if (vista === "agenda") pintarAgenda();
+  if ($("verDlg").open && verId) { const e = eventos.find(x => x.id === verId); if (e) pintarVer(e); else $("verDlg").close(); }
+  // Sugerencias para el formulario (lugares y personas que ya se han usado)
+  const lugares = [...new Set(eventos.map(e => e.lugar).filter(Boolean))].sort();
+  $("dl-lugar").innerHTML = lugares.map(l => `<option value="${esc(l)}">`).join("");
+  const nombres = [...new Set([...EQUIPO_NOMBRES, ...eventos.flatMap(e => (e.quien || "").split(",").map(s => s.trim())).filter(Boolean)])];
+  $("dl-quien").innerHTML = nombres.map(n => `<option value="${esc(n)}">`).join("");
+  // Número de eventos de hoy en el icono de la app (Android y computadoras que lo permiten)
+  try { const n = delDia(t).length; n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch {}
 }
-function item(e, conFecha) {
-  const det = [conFecha ? largo(e.fecha) : "", hora12(e.hora), e.lugar, e.quien].filter(Boolean).map(esc).join(" · ");
-  return `<button class="ev" data-id="${esc(e.id)}"><span class="b" style="--c:${color(e)}"></span><span><b>${esc(e.titulo)}</b>` +
-    `<small>${(TIPOS[e.tipo] || TIPOS.otro)[0]}${det ? " · " + det : ""}</small>${e.notas ? `<small>${esc(e.notas)}</small>` : ""}</span></button>`;
+function item(e, conFecha, conCuenta) {
+  const det = [conFecha ? largo(e.fecha) : "", rango(e), e.lugar, e.quien].filter(Boolean).map(esc).join(" · ");
+  const pill = conCuenta ? `<em class="cuenta${diasHasta(e.fecha) <= 1 ? " pronto" : ""}">${cuanto(e.fecha)}</em>` : "";
+  return `<button class="ev" data-id="${esc(e.id)}"><span class="b" style="--c:${color(e)}"></span><span><b>${esc(e.titulo)}${pill}</b>` +
+    `<small>${(TIPOS[e.tipo] || TIPOS.otro)[0]}${det ? " · " + det : ""}</small>${e.notas ? `<small class="nota">${esc(e.notas)}</small>` : ""}</span></button>`;
 }
+
+/* ---------- Vista Agenda (lista con buscador) ---------- */
+let vista = "mes", conPasados = false;
+function ponerVista(v) {
+  vista = v;
+  $("vMes").classList.toggle("on", v === "mes"); $("vAgenda").classList.toggle("on", v === "agenda");
+  $("vMes").setAttribute("aria-selected", v === "mes"); $("vAgenda").setAttribute("aria-selected", v === "agenda");
+  $("calBox").hidden = v !== "mes"; $("agendaBox").hidden = v !== "agenda"; $("vistaHint").hidden = v !== "mes";
+  try { localStorage.setItem("vista", v); } catch {}
+  if (v === "agenda") pintarAgenda();
+}
+const sinAcentos = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function pintarAgenda() {
+  const q = sinAcentos($("buscar").value.trim()), t = hoy();
+  let evs = eventos.filter(e => conPasados || q || e.fecha >= t);
+  if (q) evs = evs.filter(e => sinAcentos([e.titulo, e.lugar, e.quien, e.notas, (TIPOS[e.tipo] || TIPOS.otro)[0]].join(" ")).includes(q));
+  evs.sort(ordenar);
+  if (!evs.length) { $("agendaLista").innerHTML = `<p class="empty">${q ? "No hay eventos que coincidan." : "No hay eventos próximos."}</p>`; return; }
+  let h = "", ultimo = "";
+  for (const e of evs) {
+    if (e.fecha !== ultimo) {
+      ultimo = e.fecha;
+      h += `<h3 class="ag-dia${e.fecha === t ? " hoy" : ""}${e.fecha < t ? " pasado" : ""}"><span>${esc(largo(e.fecha).replace(/^./, c => c.toUpperCase()))}</span><em>${cuanto(e.fecha)}</em></h3>`;
+    }
+    h += item(e);
+  }
+  $("agendaLista").innerHTML = h;
+  $("verPasados").textContent = conPasados ? "Esconder los que ya pasaron" : "Ver eventos que ya pasaron";
+}
+$("vMes").onclick = () => ponerVista("mes");
+$("vAgenda").onclick = () => ponerVista("agenda");
+$("buscar").addEventListener("input", pintarAgenda);
+$("verPasados").onclick = () => { conPasados = !conPasados; pintarAgenda(); };
+$("agendaLista").addEventListener("click", ev => {
+  const b = ev.target.closest(".ev"); if (!b) return;
+  const e = eventos.find(x => x.id === b.dataset.id); if (e) verEvento(e);
+});
+try { if (localStorage.getItem("vista") === "agenda") ponerVista("agenda"); } catch {}
+
+/* ---------- Ficha del evento ---------- */
+let verId = null;
+function pintarVer(e) {
+  const [n, c] = TIPOS[e.tipo] || TIPOS.otro;
+  $("v-tipo").innerHTML = `<i style="--c:${c}"></i>${esc(n)}`;
+  $("v-titulo").textContent = e.titulo;
+  $("v-cuando").innerHTML = `${esc(largo(e.fecha).replace(/^./, x => x.toUpperCase()))}${e.hora ? " · " + esc(rango(e)) : ""} <em class="cuenta${diasHasta(e.fecha) <= 1 && diasHasta(e.fecha) >= 0 ? " pronto" : ""}">${cuanto(e.fecha)}</em>`;
+  const fila = (ico, txt) => txt ? `<div class="fila"><span>${ico}</span><p>${txt}</p></div>` : "";
+  $("v-filas").innerHTML = fila("📍", esc(e.lugar)) + fila("👥", esc(e.quien)) + fila("📝", e.notas ? conEnlaces(e.notas).replace(/\n/g, "<br>") : "");
+  $("v-autor").textContent = e.editadoPor ? "Último cambio: " + e.editadoPor.split("@")[0] : "";
+  $("v-editar").hidden = !puedoEditar; $("v-dup").hidden = !puedoEditar;
+}
+function verEvento(e) { verId = e.id; pintarVer(e); $("verDlg").showModal(); }
+const eventoVer = () => eventos.find(x => x.id === verId);
+$("v-cerrar").onclick = () => $("verDlg").close();
+$("verDlg").addEventListener("click", ev => { if (ev.target === $("verDlg")) $("verDlg").close(); });
+$("v-editar").onclick = () => { const e = eventoVer(); $("verDlg").close(); if (e) abrir(e); };
+$("v-dup").onclick = () => { const e = eventoVer(); $("verDlg").close(); if (e) abrir({ ...e, id: null }, true); };
+$("v-compartir").onclick = async () => {
+  const e = eventoVer(); if (!e) return;
+  const txt = `${e.titulo}\n${largo(e.fecha).replace(/^./, x => x.toUpperCase())}${e.hora ? " · " + rango(e) : ""}${e.lugar ? "\n📍 " + e.lugar : ""}${e.quien ? "\n👥 " + e.quien : ""}`;
+  const url = `${location.origin}${location.pathname}?dia=${e.fecha}`;
+  try { if (navigator.share) { await navigator.share({ title: e.titulo, text: txt, url }); return; } } catch (err) { if (err?.name === "AbortError") return; }
+  open("https://wa.me/?text=" + encodeURIComponent(txt + "\n" + url), "_blank", "noopener");
+};
+// Añadir al calendario del teléfono: Google Calendar (Android/computadora) o archivo .ics (iPhone/Outlook)
+const utc = (f, h) => new Date(`${f}T${h || "00:00"}:00-04:00`).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const finDe = e => e.fin && e.fin > e.hora ? e.fin : (() => { const [H, M] = e.hora.split(":").map(Number); return pad(Math.min(H + 1, 23)) + ":" + pad(H + 1 > 23 ? 59 : M); })();
+const sigDia = f => { const d = parse(f); d.setDate(d.getDate() + 1); return key(d).replace(/-/g, ""); };
+function enlaceGoogle(e) {
+  const fechas = e.hora ? `${utc(e.fecha, e.hora)}/${utc(e.fecha, finDe(e))}` : `${e.fecha.replace(/-/g, "")}/${sigDia(e.fecha)}`;
+  const p = new URLSearchParams({ action: "TEMPLATE", text: e.titulo, dates: fechas, location: e.lugar || "",
+    details: [(TIPOS[e.tipo] || TIPOS.otro)[0], e.quien ? "Van: " + e.quien : "", e.notas || "", "Calendario En La Brega"].filter(Boolean).join("\n") });
+  return "https://calendar.google.com/calendar/render?" + p;
+}
+function bajarICS(e) {
+  const l = s => String(s || "").replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, "\\n");
+  const cuando = e.hora ? `DTSTART:${utc(e.fecha, e.hora)}\r\nDTEND:${utc(e.fecha, finDe(e))}` : `DTSTART;VALUE=DATE:${e.fecha.replace(/-/g, "")}\r\nDTEND;VALUE=DATE:${sigDia(e.fecha)}`;
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//En La Brega//Calendario//ES", "BEGIN:VEVENT",
+    `UID:${e.id}@enlabrega-calendario`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`, cuando,
+    `SUMMARY:${l(e.titulo)}`, e.lugar ? `LOCATION:${l(e.lugar)}` : "", `DESCRIPTION:${l([(TIPOS[e.tipo] || TIPOS.otro)[0], e.quien ? "Van: " + e.quien : "", e.notas].filter(Boolean).join("\n"))}`,
+    "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", `DESCRIPTION:${l(e.titulo)}`, "END:VALARM",
+    "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", `DESCRIPTION:${l(e.titulo)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+  a.download = (e.titulo.replace(/[^\w\sáéíóúñ-]/gi, "").trim() || "evento") + ".ics";
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$("v-cal").onclick = () => { const e = eventoVer(); if (!e) return; if (enIOS) bajarICS(e); else open(enlaceGoogle(e), "_blank", "noopener"); };
+$("v-ics").onclick = () => { const e = eventoVer(); if (e) bajarICS(e); };
 
 /* ---------- Leyenda: tocar un tipo muestra todos sus eventos ---------- */
 let tipoVer = null;
@@ -206,7 +326,7 @@ $("tipo-cerrar").onclick = () => $("tipoDlg").close();
 $("tipoDlg").addEventListener("click", ev => {
   if (ev.target === $("tipoDlg")) { $("tipoDlg").close(); return; }
   const b = ev.target.closest(".ev"); if (!b) return;
-  const e = eventos.find(x => x.id === b.dataset.id); if (e) { $("tipoDlg").close(); abrir(e); }
+  const e = eventos.find(x => x.id === b.dataset.id); if (e) { $("tipoDlg").close(); verEvento(e); }
 });
 
 /* ---------- Notificaciones (las manda el programa de avisos en GitHub) ---------- */
@@ -273,17 +393,32 @@ $("avisosBtn").onclick = async () => {
 }
 
 /* ---------- Crear / editar ---------- */
-function abrir(e) {
-  editId = e ? e.id : null;
-  $("frmTitulo").textContent = e ? "Editar evento" : "Nuevo evento";
-  $("f-titulo").value = e?.titulo || ""; $("f-fecha").value = e?.fecha || sel; $("f-hora").value = e?.hora || "";
-  $("f-tipo").value = e?.tipo || "grabacion"; $("f-lugar").value = e?.lugar || ""; $("f-quien").value = e?.quien || ""; $("f-notas").value = e?.notas || "";
-  $("f-autor").textContent = e?.editadoPor ? "Último cambio: " + e.editadoPor : "";
-  $("f-borrar").hidden = !e || !puedoEditar; $("f-err").textContent = puedoEditar ? "" : "Solo puedes ver. Para cambiar fechas, pídele a Jeriel permiso de editor.";
+function abrir(e, duplicando) {
+  editId = e?.id || null;
+  $("frmTitulo").textContent = editId ? "Editar evento" : duplicando ? "Duplicar evento" : "Nuevo evento";
+  $("f-titulo").value = e?.titulo || ""; $("f-fecha").value = e?.fecha || sel; $("f-hora").value = e?.hora || ""; $("f-fin").value = e?.fin || "";
+  ponerTipo(e?.tipo || "grabacion"); $("f-lugar").value = e?.lugar || ""; $("f-quien").value = e?.quien || ""; $("f-notas").value = e?.notas || "";
+  $("f-rep").value = ""; $("f-vecesLbl").hidden = true; $("f-repRow").hidden = !!editId;
+  $("f-autor").textContent = editId && e?.editadoPor ? "Último cambio: " + e.editadoPor : "";
+  $("f-borrar").hidden = !editId || !puedoEditar; $("f-err").textContent = puedoEditar ? "" : "Solo puedes ver. Para cambiar fechas, pídele a Jeriel permiso de editor.";
   for (const el of $("frm").elements) if (el.id !== "f-cancel") el.disabled = !puedoEditar;
+  for (const b of $("f-tipos").children) b.disabled = !puedoEditar;
   const b = $("f-borrar"); b.dataset.ok = ""; b.textContent = "Borrar";
+  revisarChoque();
   $("dlg").showModal();
+  if (!editId && !duplicando && matchMedia("(min-width: 601px)").matches) $("f-titulo").focus();
 }
+// Aviso si choca con otro evento a la misma hora
+function revisarChoque() {
+  const f = $("f-fecha").value, h = $("f-hora").value, fin = $("f-fin").value || h;
+  const choca = h && eventos.filter(x => x.id !== editId && x.fecha === f && x.hora).find(x => {
+    const xf = x.fin || x.hora; return h <= xf && x.hora <= fin; });
+  $("f-choque").hidden = !choca;
+  if (choca) $("f-choque").textContent = `⚠️ Choca con “${choca.titulo}” (${rango(choca)}).`;
+  $("f-fin").setCustomValidity($("f-fin").value && h && $("f-fin").value <= h ? "La hora de fin tiene que ser después del comienzo." : "");
+}
+["f-fecha", "f-hora", "f-fin"].forEach(id => $(id).addEventListener("input", revisarChoque));
+$("f-rep").addEventListener("change", () => { $("f-vecesLbl").hidden = !$("f-rep").value; });
 
 $("grid").addEventListener("click", ev => {
   const b = ev.target.closest(".day"); if (!b) return;
@@ -294,10 +429,44 @@ $("grid").addEventListener("click", ev => {
 });
 document.querySelector("aside").addEventListener("click", ev => {
   const b = ev.target.closest(".ev"); if (!b) return;
-  const e = eventos.find(x => x.id === b.dataset.id); if (e) abrir(e);
+  const e = eventos.find(x => x.id === b.dataset.id); if (e) verEvento(e);
 });
-$("prev").onclick = () => { ver.setMonth(ver.getMonth() - 1); render(); };
-$("next").onclick = () => { ver.setMonth(ver.getMonth() + 1); render(); };
+function cambiarMes(n) {
+  ver.setMonth(ver.getMonth() + n);
+  const g = $("grid"); g.classList.remove("izq", "der"); void g.offsetWidth; g.classList.add(n > 0 ? "der" : "izq");
+  render();
+}
+$("prev").onclick = () => cambiarMes(-1);
+$("next").onclick = () => cambiarMes(1);
+// Deslizar el calendario con el dedo para cambiar de mes
+{
+  let x0 = null, y0 = 0;
+  $("calBox").addEventListener("touchstart", ev => { x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; }, { passive: true });
+  $("calBox").addEventListener("touchend", ev => {
+    if (x0 === null) return;
+    const dx = ev.changedTouches[0].clientX - x0, dy = ev.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 50) { cambiarMes(dx < 0 ? 1 : -1); try { localStorage.setItem("deslizo", "1"); } catch {} $("vistaHint").classList.add("visto"); }
+  }, { passive: true });
+  try { if (localStorage.getItem("deslizo") === "1") $("vistaHint").classList.add("visto"); } catch {}
+}
+// Atajos en la computadora: ← → meses, H hoy, N nuevo, A agenda, M mes, / buscar
+addEventListener("keydown", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector("dialog[open]") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || $("app").hidden) return;
+  const k = ev.key.toLowerCase();
+  if (k === "arrowleft") cambiarMes(-1);
+  else if (k === "arrowright") cambiarMes(1);
+  else if (k === "h") $("hoyBtn").click();
+  else if (k === "n" && puedoEditar) abrir(null);
+  else if (k === "a") ponerVista("agenda");
+  else if (k === "m") ponerVista("mes");
+  else if (k === "/") { ev.preventDefault(); ponerVista("agenda"); $("buscar").focus(); }
+  else return;
+});
+// Aviso cuando no hay internet
+const estadoRed = () => document.body.classList.toggle("offline", !navigator.onLine);
+addEventListener("online", () => { estadoRed(); toast("Conexión de vuelta ✓"); });
+addEventListener("offline", () => { estadoRed(); toast("Sin internet · los cambios se guardan y suben solos al volver"); });
+estadoRed();
 $("hoyBtn").onclick = () => { ver = new Date(); ver.setDate(1); sel = hoy(); render(); };
 $("nuevo").onclick = () => { if (puedoEditar) abrir(null); };
 $("fab").onclick = () => { if (puedoEditar) abrir(null); };
@@ -330,26 +499,49 @@ $("eqDlg").addEventListener("click", async ev => {
 
 $("frm").addEventListener("submit", async ev => {
   ev.preventDefault();
-  const data = { titulo: $("f-titulo").value.trim(), fecha: $("f-fecha").value, hora: $("f-hora").value, tipo: $("f-tipo").value,
+  const hora = $("f-hora").value, fin = hora ? $("f-fin").value : "";
+  const data = { titulo: $("f-titulo").value.trim(), fecha: $("f-fecha").value, hora, tipo: $("f-tipo").value,
     lugar: $("f-lugar").value.trim(), quien: $("f-quien").value.trim(), notas: $("f-notas").value.trim(),
     editadoPor: auth?.currentUser?.email || "", editado: DEMO ? null : FS.serverTimestamp() };
+  if (fin) data.fin = fin;
   if (!data.titulo || !data.fecha) { $("f-err").textContent = "Pon un título y una fecha."; return; }
+  if (fin && fin <= hora) { $("f-err").textContent = "La hora de fin tiene que ser después del comienzo."; return; }
+  // Repetir: crea varias copias (cada semana, cada 2 semanas o cada mes)
+  const rep = editId ? "" : $("f-rep").value, veces = rep ? Math.min(12, Math.max(2, +$("f-veces").value || 2)) : 1;
+  const fechas = [data.fecha];
+  for (let i = 1; i < veces; i++) { const d = parse(data.fecha); if (rep === "mes") d.setMonth(d.getMonth() + i); else d.setDate(d.getDate() + i * +rep); fechas.push(key(d)); }
   $("f-guardar").disabled = true; $("f-err").textContent = "";
   try {
     // Sin conexión, Firestore guarda el cambio y lo sube solo al volver el internet; no hace falta esperar
-    if (DEMO) { const e = { ...data, editado: null }; if (editId) eventos = eventos.map(x => x.id === editId ? { ...e, id: editId } : x); else eventos.push({ ...e, id: "d" + Date.now() }); }
-    const p = DEMO ? Promise.resolve() : editId ? FS.setDoc(FS.doc(col, editId), data) : FS.addDoc(col, data);
-    p.catch(e => { $("status").textContent = e.code === "permission-denied" ? "No tienes permiso para editar." : "Un cambio no se pudo guardar."; });
+    let p;
+    if (DEMO) {
+      const e = { ...data, editado: null };
+      if (editId) eventos = eventos.map(x => x.id === editId ? { ...e, id: editId } : x);
+      else fechas.forEach((f, i) => eventos.push({ ...e, fecha: f, id: "d" + Date.now() + i }));
+      p = Promise.resolve();
+    } else if (editId) p = FS.setDoc(FS.doc(col, editId), data);
+    else if (fechas.length === 1) p = FS.addDoc(col, data);
+    else { const lote = FS.writeBatch(db); fechas.forEach(f => lote.set(FS.doc(col), { ...data, fecha: f })); p = lote.commit(); }
+    p.catch(e => { $("status").textContent = e.code === "permission-denied" ? "No tienes permiso para editar." : "Un cambio no se pudo guardar."; toast("⚠️ No se pudo guardar"); });
     sel = data.fecha; const d = parse(sel); ver = new Date(d.getFullYear(), d.getMonth(), 1);
-    $("dlg").close(); render();
+    $("dlg").close(); render(); vibrar(12);
+    toast(editId ? "Cambios guardados ✓" : fechas.length > 1 ? `${fechas.length} eventos creados ✓` : "Evento guardado ✓");
   } finally { $("f-guardar").disabled = false; }
 });
 $("f-borrar").onclick = () => {
   const b = $("f-borrar");
   if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "¿Seguro? Toca otra vez"; return; }
-  if (DEMO) { eventos = eventos.filter(x => x.id !== editId); render(); }
-  else FS.deleteDoc(FS.doc(col, editId)).catch(() => { $("status").textContent = "No se pudo borrar."; });
-  $("dlg").close();
+  const id = editId, copia = eventos.find(x => x.id === id);
+  const { id: _, ...datos } = copia || {};
+  if (DEMO) { eventos = eventos.filter(x => x.id !== id); render(); }
+  else FS.deleteDoc(FS.doc(col, id)).catch(() => { $("status").textContent = "No se pudo borrar."; toast("⚠️ No se pudo borrar"); });
+  $("dlg").close(); vibrar([10, 40, 10]);
+  toast(`Borrado: ${copia?.titulo || "evento"}`, "Deshacer", () => {
+    if (!copia) return;
+    if (DEMO) { eventos.push(copia); render(); }
+    else FS.setDoc(FS.doc(col, id), { ...datos, editado: FS.serverTimestamp() }).catch(() => toast("⚠️ No se pudo recuperar"));
+    toast("Recuperado ✓");
+  });
 };
 
 render();
@@ -359,12 +551,13 @@ if (DEMO) {
   // Ejemplos solo para la vista previa; no se guardan en ningún sitio
   const k = n => { const d = new Date(); d.setDate(d.getDate() + n); return key(d); };
   eventos = [
-    { id: "a", titulo: "Grabación episodio 2", fecha: k(2), hora: "18:00", tipo: "grabacion", lugar: "Estudio", quien: "Jeriel, Karyan, Ana" },
+    { id: "a", titulo: "Grabación episodio 2", fecha: k(2), hora: "18:00", fin: "20:00", tipo: "grabacion", lugar: "Estudio", quien: "Jeriel, Karyan, Ana", notas: "Llevar micrófonos. Guion: https://docs.google.com/ejemplo" },
+    { id: "d", titulo: "Entrevista con invitado", fecha: k(-3), hora: "15:00", tipo: "entrevista", lugar: "Zoom", quien: "Ana" },
     { id: "b", titulo: "Reunión de producción", fecha: k(0), hora: "20:00", tipo: "reunion", lugar: "Zoom", quien: "Todos" },
     { id: "c", titulo: "Subir clip de Lockward", fecha: k(4), hora: "12:00", tipo: "publicacion", quien: "Isa" }
   ];
   $("cargando").hidden = true; $("login").hidden = true; $("app").hidden = false; $("who").textContent = "Vista previa (los cambios no se guardan)";
-  $("status").textContent = "Vista previa con ejemplos."; render();
+  puedoEditar = true; $("status").textContent = "Vista previa con ejemplos."; render();
 } else if (SIN_CONFIG) {
   $("cargando").hidden = true; $("login").hidden = false; $("l-err").textContent = "La app todavía no está conectada a Firebase.";
 } else {

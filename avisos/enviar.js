@@ -30,7 +30,8 @@ if (!PRUEBA) webpush.setVapidDetails(URL_APP, VAPID_PUBLICA, limpio(process.env.
 const inicio = e => new Date(`${e.fecha}T${e.hora || "00:00"}:00${ZONA}`);
 const hora12 = h => { if (!h) return ""; let [H, M] = h.split(":").map(Number); const ap = H < 12 ? "am" : "pm"; H = H % 12 || 12; return `${H}:${String(M).padStart(2, "0")} ${ap}`; };
 const fechaCorta = f => { const [y, m, d] = f.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1, d)); return `${DIAS[dt.getUTCDay()]} ${d} ${MESES[m - 1]}`; };
-const detalle = e => [fechaCorta(e.fecha), hora12(e.hora), e.lugar].filter(Boolean).join(" · ");
+const rango = e => e.hora ? hora12(e.hora) + (e.fin ? "–" + hora12(e.fin) : "") : "";
+const detalle = e => [fechaCorta(e.fecha), rango(e), e.lugar].filter(Boolean).join(" · ");
 const tipo = e => TIPOS[e.tipo] || "Evento";
 const EMOJI = { grabacion: "🎬", reunion: "🗣️", publicacion: "📲", entrevista: "🎙️", otro: "📌" };
 const em = e => EMOJI[e.tipo] || "📌";
@@ -68,7 +69,7 @@ async function main() {
       // ~1 hora antes (el programa corre cada 30 min, así que llega entre 75 y 30 min antes)
       if (falta <= 75 * MIN && falta > -10 * MIN)
         mensajes.push({ clave: `${e.id}__hora__${cuando}`, para: todos, url, tag: e.id,
-          title: `${em(e)} En 1 hora: ${e.titulo}`, body: `${hora12(e.hora)}${e.lugar ? " · " + e.lugar : ""}${e.quien ? " · " + e.quien : ""}` });
+          title: `${em(e)} En 1 hora: ${e.titulo}`, body: `${rango(e)}${e.lugar ? " · " + e.lugar : ""}${e.quien ? " · " + e.quien : ""}` });
     } else {
       // Sin hora: la noche antes a las 7:00 pm, hasta el mediodía del día
       const nocheAntes = new Date(t0.getTime() - 5 * HORA), mediodia = new Date(t0.getTime() + 12 * HORA);
