@@ -40,6 +40,15 @@ service cloud.firestore {
       allow delete: if puedeEditar();
     }
 
+    // ¿Vas?: cada persona del equipo (también "solo ver") marca si va; solo puede cambiar su propia respuesta
+    match /eventos/{id}/asistencia/{uid} {
+      allow read: if delEquipo();
+      allow create, update: if delEquipo() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email','va','cuando'])
+        && request.resource.data.email == correo() && request.resource.data.va is bool;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Lista del equipo: todos los miembros la pueden leer, solo el admin la cambia
     match /config/equipo {
       allow read: if delEquipo();

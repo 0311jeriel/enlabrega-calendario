@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 18;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 19;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -341,7 +341,44 @@ $("v-tareas").addEventListener("submit", ev => {
   const ts = [...(eventoVer()?.tareas || []), { t, ok: false }].slice(0, 40);
   $("v-tareaTxt").value = ""; guardarTareas(ts); $("v-tareaTxt")?.focus();
 });
-function verEvento(e) { verId = e.id; pintarVer(e); $("verDlg").showModal(); }
+function verEvento(e) { verId = e.id; asistencia = []; pintarVer(e); escucharAsistencia(e.id); $("verDlg").showModal(); }
+
+/* ---------- ¿Vas? (asistencia de cada persona) ---------- */
+let asistencia = [], unsubAsis = null;
+const nombreDe = correo => { const c = (correo || "").toLowerCase(); return EQUIPO_NOMBRES.find(n => n !== "Todos" && c.includes(n.toLowerCase())) || c.split("@")[0]; };
+function escucharAsistencia(id) {
+  unsubAsis?.(); unsubAsis = null;
+  if (DEMO) { asistencia = demoAsis[id] || []; pintarAsistencia(); return; }
+  unsubAsis = FS.onSnapshot(FS.collection(db, "eventos", id, "asistencia"), s => {
+    asistencia = s.docs.map(d => ({ uid: d.id, ...d.data() })); pintarAsistencia();
+  }, () => { $("v-asis").hidden = true; });
+}
+const demoAsis = { a: [{ uid: "k", email: "karyan@demo", va: true }, { uid: "n", email: "ana@demo", va: false }] };
+function pintarAsistencia() {
+  const e = eventoVer(); if (!e) return;
+  const yo = DEMO ? "demo" : auth?.currentUser?.uid, mia = asistencia.find(x => x.uid === yo);
+  $("v-asis").hidden = diasHasta(e.fecha) < 0 && !asistencia.length;   // eventos pasados sin respuestas: no se muestra
+  $("v-voy").classList.toggle("on", mia?.va === true); $("v-novoy").classList.toggle("on", mia?.va === false);
+  const si = asistencia.filter(x => x.va), no = asistencia.filter(x => !x.va);
+  $("v-asisLista").innerHTML =
+    (si.length ? `<p><b class="si">Van (${si.length}):</b> ${si.map(x => esc(nombreDe(x.email))).join(", ")}</p>` : "") +
+    (no.length ? `<p><b class="no">No pueden (${no.length}):</b> ${no.map(x => esc(nombreDe(x.email))).join(", ")}</p>` : "") +
+    (!asistencia.length ? `<p class="empty">Nadie ha respondido todavía.</p>` : "");
+}
+async function responder(va) {
+  const e = eventoVer(); if (!e) return;
+  const yo = DEMO ? "demo" : auth.currentUser.uid, mia = asistencia.find(x => x.uid === yo);
+  vibrar(10);
+  if (DEMO) { const l = (demoAsis[e.id] ||= []); const i = l.findIndex(x => x.uid === yo); if (mia?.va === va) l.splice(i, 1); else if (i >= 0) l[i].va = va; else l.push({ uid: yo, email: "jeriel@demo", va }); asistencia = l; pintarAsistencia(); return; }
+  const ref = FS.doc(db, "eventos", e.id, "asistencia", yo);
+  try {
+    if (mia?.va === va) await FS.deleteDoc(ref);      // tocar otra vez la misma respuesta la quita
+    else await FS.setDoc(ref, { email: (auth.currentUser.email || "").toLowerCase(), va, cuando: FS.serverTimestamp() });
+  } catch { toast("⚠️ No se pudo guardar tu respuesta"); }
+}
+$("v-voy").onclick = () => responder(true);
+$("v-novoy").onclick = () => responder(false);
+$("verDlg").addEventListener("close", () => { unsubAsis?.(); unsubAsis = null; });
 const eventoVer = () => eventos.find(x => x.id === verId);
 $("v-cerrar").onclick = () => $("verDlg").close();
 $("verDlg").addEventListener("click", ev => { if (ev.target === $("verDlg")) $("verDlg").close(); });
