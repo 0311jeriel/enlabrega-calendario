@@ -21,7 +21,20 @@
 
 <!-- Pantalla de carga (sale mientras abre; si algo falla, dice qué pasó) -->
 <section id="cargando" class="login cargando">
-  <img src="iconos/icono-512.png" alt="En La Brega" class="login-logo">
+  <div class="intro" role="img" aria-label="En La Brega">
+    <img src="iconos/entrada/texto.png" alt="" class="i-texto">
+    <img src="iconos/entrada/maquina.png" alt="" class="i-maquina">
+    <img src="iconos/entrada/hoja1.png" alt="" class="i-hoja i-h1">
+    <img src="iconos/entrada/hoja2.png" alt="" class="i-hoja i-h2">
+    <i class="grama" style="--dx:-90px;--dy:-70px;--r:-200deg;--t:.0s"></i>
+    <i class="grama" style="--dx:-60px;--dy:-95px;--r:160deg;--t:.03s"></i>
+    <i class="grama" style="--dx:-120px;--dy:-40px;--r:-120deg;--t:.06s"></i>
+    <i class="grama" style="--dx:-30px;--dy:-110px;--r:240deg;--t:.02s"></i>
+    <i class="grama" style="--dx:-105px;--dy:-85px;--r:90deg;--t:.08s"></i>
+    <i class="grama" style="--dx:-75px;--dy:-30px;--r:-260deg;--t:.05s"></i>
+    <i class="grama" style="--dx:-15px;--dy:-80px;--r:180deg;--t:.1s"></i>
+    <i class="grama" style="--dx:-140px;--dy:-65px;--r:-90deg;--t:.04s"></i>
+  </div>
   <div class="spin" aria-hidden="true"></div>
   <p id="carga-msg">Abriendo el calendario…</p>
   <p id="carga-det" class="carga-det"></p>
@@ -30,7 +43,9 @@
 
 <!-- Pantalla de entrada -->
 <section id="login" class="login" hidden>
-  <img src="iconos/icono-512.png" alt="En La Brega" class="login-logo">
+  <div class="intro quieto" role="img" aria-label="En La Brega">
+    <img src="iconos/entrada/texto.png" alt=""><img src="iconos/entrada/maquina.png" alt=""><img src="iconos/entrada/hoja1.png" alt=""><img src="iconos/entrada/hoja2.png" alt="">
+  </div>
   <h1>Calendario del equipo</h1>
   <form id="loginFrm" class="login-frm">
     <label>Correo<input id="l-email" type="email" autocomplete="email" required></label>

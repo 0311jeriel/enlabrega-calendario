@@ -1,9 +1,10 @@
 // Service worker: guarda la app en el celular para que abra rápido y sin internet,
 // y muestra las notificaciones que manda el programa de avisos (GitHub).
 // Los eventos los guarda Firebase aparte (también funcionan sin conexión).
-const CACHE = "enlabrega-cal-v20";
+const CACHE = "enlabrega-cal-v21";
 const ARCHIVOS = ["./", "index.html", "estilo.css", "app.js", "config.js", "manifest.webmanifest",
-  "iconos/icono-192.png", "iconos/icono-512.png", "iconos/apple-touch-icon.png", "iconos/aviso-hoja-96.png"];
+  "iconos/icono-192.png", "iconos/icono-512.png", "iconos/apple-touch-icon.png", "iconos/aviso-hoja-96.png",
+  "iconos/entrada/texto.png", "iconos/entrada/maquina.png", "iconos/entrada/hoja1.png", "iconos/entrada/hoja2.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));

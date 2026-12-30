@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 20;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 21;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -719,6 +719,16 @@ if (DEMO) {
 }
 
 /* ---------- Arranque con pantalla de carga, plan B y aviso de errores ---------- */
+// La animación de entrada dura ~1.4 s: si la app abre más rápido, espera a que termine el corte
+const T0 = performance.now(), QUIETO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function quitarCarga(luego) {
+  const falta = QUIETO ? 0 : Math.max(0, 1700 - (performance.now() - T0));
+  setTimeout(() => {
+    if (QUIETO) { $("cargando").hidden = true; luego(); return; }
+    $("cargando").classList.add("fuera");
+    setTimeout(() => { $("cargando").hidden = true; $("cargando").classList.remove("fuera"); luego(); }, 280);
+  }, falta);
+}
 async function arrancar() {
   $("cargando").hidden = false;
   const lento = setTimeout(() => { $("carga-msg").textContent = "Está tardando más de lo normal…"; $("carga-retry").hidden = false; }, 12000);
@@ -735,8 +745,9 @@ async function arrancar() {
     }
     col = FS.collection(db, "eventos");
     FA.onAuthStateChanged(auth, u => {
-      clearTimeout(lento); $("cargando").hidden = true;
-      try { alEntrar(u); } catch (e) { mostrarFallo(e); }
+      clearTimeout(lento);
+      if ($("cargando").hidden) { try { alEntrar(u); } catch (e) { mostrarFallo(e); } return; }   // cambios de sesión después de abrir
+      quitarCarga(() => { try { alEntrar(u); } catch (e) { mostrarFallo(e); } });
     }, e => { clearTimeout(lento); mostrarFallo(e); });
   } catch (e) {
     clearTimeout(lento); mostrarFallo(e);
