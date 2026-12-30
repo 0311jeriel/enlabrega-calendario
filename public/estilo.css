@@ -341,3 +341,53 @@ body.en-agenda #prev,body.en-agenda #next{display:none}
 .msg-item{background:var(--panel2);border-radius:12px;padding:8px 12px}
 .msg-item p{margin:0;font-size:14px;white-space:pre-wrap;word-break:break-word}
 .msg-item small{font-size:11px;color:var(--mute)}
+
+/* ---------- Chat del equipo ---------- */
+body.en-chat aside,body.en-chat .fab{display:none!important}
+body.en-chat .layout{grid-template-columns:1fr!important}
+body.en-chat main{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+#vChat{position:relative}
+.chat-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d64535;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+.chat{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh);display:flex;flex-direction:column;overflow:hidden;animation:aparece .3s ease-out both}
+.chat-lista{height:calc(100dvh - 330px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:300px;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+.chat-lista .empty{margin:auto;text-align:center;max-width:260px}
+.cm-dia{align-self:center;margin:6px 0 2px}
+.cm-dia span{font-size:11px;font-weight:700;color:var(--mute);background:var(--panel2);padding:3px 10px;border-radius:99px}
+.cm{max-width:84%;align-self:flex-start;background:var(--panel2);border-radius:16px 16px 16px 5px;padding:8px 12px;display:grid;gap:4px}
+.cm.mio{align-self:flex-end;background:color-mix(in srgb,var(--g) 15%,var(--panel2));border-radius:16px 16px 5px 16px}
+.cm.prop{border:1.5px solid #e0b100;background:color-mix(in srgb,#ffd54a 14%,var(--panel2))}
+.cm-cab{display:flex;align-items:center;gap:8px}
+.cm-cab b{font-size:12px}
+.cm-cab small{font-size:11px;color:var(--mute);flex:1}
+.cm-cab .tarea-x{min-height:22px;min-width:22px;font-size:15px}
+.cm-cab .tarea-x.seguro{font-size:11px;font-weight:700;color:#d64535;opacity:1;width:auto;padding:0 4px}
+.cm p{margin:0;font-size:15px;line-height:1.4;word-break:break-word;-webkit-user-select:text;user-select:text}
+.cm a{color:var(--g);font-weight:600}
+.cm-tag{justify-self:start;font-size:11px;font-weight:800;color:#8a6a00;background:#ffd54a55;padding:2px 8px;border-radius:99px}
+@media(prefers-color-scheme:dark){.cm-tag{color:#ffd54a}}
+.cm-img{width:min(260px,62vw);border-radius:12px;overflow:hidden;background:var(--line);cursor:pointer}
+.cm-img img{width:100%;height:100%;object-fit:cover;display:block}
+.cm-img.cargando{animation:pulso 1.2s ease-in-out infinite}
+@keyframes pulso{50%{opacity:.5}}
+.cm-video{width:min(260px,62vw);border-radius:12px;background:#000}
+.cm-file{display:flex;align-items:center;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:52px;color:var(--ink);width:min(260px,62vw)}
+.cm-file span{font-size:26px}
+.cm-file b{display:block;font-size:13px;word-break:break-all;line-height:1.25}
+.cm-file small{font-size:11px;color:var(--mute)}
+.cm-votos{display:flex;gap:6px;margin-top:2px}
+.cm-votos button{min-height:32px;padding:0 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink)}
+.cm-votos button.on{background:var(--g);border-color:var(--g);color:#fff}
+.chat-adj{display:flex;align-items:center;gap:10px;margin:0 12px;padding:8px 10px;border-radius:12px;background:var(--panel2)}
+.chat-adj span{font-size:22px}
+.chat-adj div{flex:1}
+.chat-adj b{display:block;font-size:13px;word-break:break-all}
+.chat-adj small{font-size:11px;color:var(--mute)}
+#chatAdjX{background:none;color:var(--mute);min-height:32px;min-width:32px;padding:0;font-size:20px}
+#chatErr{margin:4px 12px 0}
+#chatErr:empty{display:none}
+.chat-form{display:flex;align-items:flex-end;gap:6px;padding:10px;border-top:1px solid var(--line)}
+.chat-btn{min-height:42px;min-width:42px;padding:0;border-radius:12px;background:var(--panel2);font-size:19px}
+.chat-btn.on{background:#ffd54a;box-shadow:0 0 0 2px #e0b100 inset}
+.chat-form textarea{flex:1;min-height:42px;max-height:140px;resize:none;padding:9px 12px;border-radius:14px;font-size:15px;line-height:1.4}
+.chat-enviar{min-height:42px;min-width:46px;padding:0;font-size:18px}
+.chat-prop-nota{margin:-4px 12px 10px;font-size:12px;color:var(--mute)}

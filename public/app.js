@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 28;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 29;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -132,6 +132,7 @@ function alEntrar(user) {
   aplicarRol();
   escucharEquipo(user);
   escucharMensajes();
+  escucharChat();
   if (soyAdmin) panelAdmin();
   escuchar();
 }
@@ -209,8 +210,9 @@ function escuchar() {
 const delDia = k => eventos.filter(e => e.fecha === k).sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99"));
 
 function render() {
-  $("mes").innerHTML = vista === "agenda" ? `<span>Agenda</span><small>LO QUE VIENE</small>` : `<span>${MESES[ver.getMonth()]}</span><small>${ver.getFullYear()}</small>`;
-  document.body.classList.toggle("en-agenda", vista === "agenda");
+  $("mes").innerHTML = vista === "agenda" ? `<span>Agenda</span><small>LO QUE VIENE</small>` : vista === "chat" ? `<span>Chat</span><small>DEL EQUIPO</small>`
+    : `<span>${MESES[ver.getMonth()]}</span><small>${ver.getFullYear()}</small>`;
+  document.body.classList.toggle("en-agenda", vista === "agenda" || vista === "chat");
   const first = new Date(ver.getFullYear(), ver.getMonth(), 1);
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
   const t = hoy(); let h = "";
@@ -257,9 +259,10 @@ function item(e, conFecha, conCuenta) {
 let vista = "mes", conPasados = false;
 function ponerVista(v) {
   vista = v;
-  $("vMes").classList.toggle("on", v === "mes"); $("vAgenda").classList.toggle("on", v === "agenda");
-  $("vMes").setAttribute("aria-selected", v === "mes"); $("vAgenda").setAttribute("aria-selected", v === "agenda");
-  $("calBox").hidden = v !== "mes"; $("agendaBox").hidden = v !== "agenda"; $("vistaHint").hidden = v !== "mes";
+  for (const [id, n] of [["vMes", "mes"], ["vAgenda", "agenda"], ["vChat", "chat"]]) { $(id).classList.toggle("on", v === n); $(id).setAttribute("aria-selected", v === n); }
+  $("calBox").hidden = v !== "mes"; $("agendaBox").hidden = v !== "agenda"; $("chatBox").hidden = v !== "chat"; $("vistaHint").hidden = v !== "mes";
+  document.body.classList.toggle("en-chat", v === "chat");
+  if (v === "chat") { marcarChatLeido(); pintarChat(true); }
   try { localStorage.setItem("vista", v); } catch {}
   render();
 }
@@ -283,6 +286,7 @@ function pintarAgenda() {
 }
 $("vMes").onclick = () => ponerVista("mes");
 $("vAgenda").onclick = () => ponerVista("agenda");
+$("vChat").onclick = () => ponerVista("chat");
 $("buscar").addEventListener("input", pintarAgenda);
 $("verPasados").onclick = () => { conPasados = !conPasados; pintarAgenda(); };
 $("agendaLista").addEventListener("click", ev => {
@@ -538,6 +542,7 @@ $("avisosBtn").onclick = async () => {
 
 /* ---------- Abrir en un día (cuando tocas una notificación) ---------- */
 {
+  if (new URLSearchParams(location.search).has("chat")) { history.replaceState(null, "", location.pathname); setTimeout(() => ponerVista("chat"), 0); }
   const dia = new URLSearchParams(location.search).get("dia");
   if (dia && /^\d{4}-\d{2}-\d{2}$/.test(dia)) { sel = dia; const d = parse(dia); ver = new Date(d.getFullYear(), d.getMonth(), 1); history.replaceState(null, "", location.pathname); }
 }
@@ -688,6 +693,136 @@ $("msg-token-ok").onclick = async () => {
   catch (e) { $("msg-err").textContent = "No se pudo guardar la llave: " + msg(e); }
 };
 $("msg-token-quitar").onclick = async () => { try { await FS.deleteDoc(FS.doc(db, "privado", "github")); toast("Llave quitada"); } catch {} };
+
+/* ---------- Chat del equipo: mensajes, fotos, videos cortos, archivos y propuestas con votos ----------
+   Los archivos se guardan en Firestore partidos en pedazos (hasta 5 MB), porque el almacenamiento de archivos de Firebase pide tarjeta. */
+const MAX_ARCHIVO = 5 * 1024 * 1024, PEDAZO = 700000;
+let chat = [], chatProp = false, chatArchivo = null, adjURL = {}, adjCargando = {};
+const tamano = b => b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1024 / 1024).toFixed(1) + " MB";
+const icoArchivo = (m, n) => /pdf/.test(m) ? "📄" : /video/.test(m) ? "🎬" : /audio/.test(m) ? "🎧" : /sheet|excel|csv/.test(m + n) ? "📊" : /presentation|powerpoint|\.key$|\.pptx?$/.test(m + n) ? "📽️" : /word|\.docx?$/.test(m + n) ? "📝" : /zip/.test(m) ? "🗜️" : "📎";
+const leerChatVisto = () => { try { return +localStorage.getItem("chatVisto") || 0; } catch { return 0; } };
+function marcarChatLeido() { try { localStorage.setItem("chatVisto", Date.now()); } catch {} $("chatBadge").hidden = true; }
+function escucharChat() {
+  unsubAdmin.push(FS.onSnapshot(FS.query(FS.collection(db, "chat"), FS.orderBy("creado", "desc"), FS.limit(80)), s => {
+    chat = s.docs.map(d => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, creado: x.creado?.toDate?.() }; }).reverse();
+    if (vista === "chat" && !document.hidden) marcarChatLeido();
+    const yo = (auth.currentUser.email || "").toLowerCase(), visto = leerChatVisto();
+    const nuevos = chat.filter(m => m.de !== yo && m.creado && +m.creado > visto).length;
+    $("chatBadge").hidden = !nuevos || vista === "chat"; $("chatBadge").textContent = nuevos > 9 ? "9+" : nuevos;
+    pintarChat();
+  }, () => { $("chatLista").innerHTML = `<p class="empty">No se pudo abrir el chat.</p>`; }));
+}
+const diaChat = d => { if (!d) return "Hoy"; const k = key(d), t = hoy(), ay = new Date(); ay.setDate(ay.getDate() - 1);
+  return k === t ? "Hoy" : k === key(ay) ? "Ayer" : largo(k).replace(/^./, c => c.toUpperCase()); };
+function htmlAdj(m) {
+  const a = m.adj; if (!a) return "";
+  const url = adjURL[m.id];
+  if (a.img) return `<div class="cm-img${url ? "" : " cargando"}" data-adj="${esc(m.id)}" style="aspect-ratio:${a.ancho || 4}/${a.alto || 3}">${url ? `<img src="${url}" alt="${esc(a.nombre)}">` : ""}</div>`;
+  if (/^video\//.test(a.mime) && url) return `<video class="cm-video" src="${url}" controls playsinline preload="metadata"></video>`;
+  return `<button type="button" class="cm-file" data-abrir="${esc(m.id)}"><span>${icoArchivo(a.mime || "", a.nombre || "")}</span><div><b>${esc(a.nombre)}</b><small>${tamano(a.tam || 0)} · ${adjCargando[m.id] ? "Abriendo…" : /^video\//.test(a.mime) ? "Tocar para ver" : "Tocar para abrir"}</small></div></button>`;
+}
+function pintarChat(alFinal) {
+  if (vista !== "chat" && !alFinal) return;
+  const lista = $("chatLista"), abajo = alFinal || lista.scrollHeight - lista.scrollTop - lista.clientHeight < 80;
+  const yo = (auth?.currentUser?.email || "").toLowerCase(), uid = auth?.currentUser?.uid;
+  let h = "", diaAnt = "";
+  for (const m of chat) {
+    const d = diaChat(m.creado); if (d !== diaAnt) { h += `<div class="cm-dia"><span>${esc(d)}</span></div>`; diaAnt = d; }
+    const mio = m.de === yo, prop = m.tipo === "propuesta", votos = Object.values(m.votos || {}), mi = (m.votos || {})[uid];
+    const hora = m.creado ? hora12(`${String(m.creado.getHours()).padStart(2, "0")}:${String(m.creado.getMinutes()).padStart(2, "0")}`) : "ahora";
+    h += `<div class="cm${mio ? " mio" : ""}${prop ? " prop" : ""}">
+      <div class="cm-cab"><b>${esc(mio ? "Tú" : nombreDe(m.de))}</b><small>${hora}</small>${mio || soyAdmin ? `<button type="button" class="tarea-x" data-borrar="${esc(m.id)}" aria-label="Borrar mensaje">×</button>` : ""}</div>
+      ${prop ? `<span class="cm-tag">💡 Propuesta</span>` : ""}${htmlAdj(m)}${m.texto ? `<p>${conEnlaces(m.texto).replace(/\n/g, "<br>")}</p>` : ""}
+      ${prop ? `<div class="cm-votos"><button type="button" data-voto="si" data-id="${esc(m.id)}" class="${mi === "si" ? "on" : ""}">👍 ${votos.filter(v => v === "si").length}</button><button type="button" data-voto="no" data-id="${esc(m.id)}" class="${mi === "no" ? "on" : ""}">👎 ${votos.filter(v => v === "no").length}</button></div>` : ""}
+    </div>`;
+  }
+  lista.innerHTML = h || `<p class="empty">Todavía no hay mensajes. Manden ideas, fotos, archivos o propuestas aquí. 📎💡</p>`;
+  for (const el of lista.querySelectorAll(".cm-img.cargando")) cargarAdj(el.dataset.adj);   // las fotos se bajan solas
+  if (abajo) lista.scrollTop = lista.scrollHeight;
+}
+async function cargarAdj(id) {
+  if (adjURL[id] || adjCargando[id]) return adjURL[id];
+  const m = chat.find(x => x.id === id); if (!m?.adj) return;
+  adjCargando[id] = true;
+  try {
+    const s = await FS.getDocs(FS.query(FS.collection(db, "chat", id, "partes"), FS.orderBy(FS.documentId())));
+    const b64 = s.docs.map(d => d.data().d).join(""), bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    adjURL[id] = URL.createObjectURL(new Blob([bytes], { type: m.adj.mime || "application/octet-stream" }));
+  } catch { toast("⚠️ No se pudo bajar el archivo"); }
+  adjCargando[id] = false; pintarChat(); return adjURL[id];
+}
+$("chatLista").addEventListener("click", async ev => {
+  const v = ev.target.closest("[data-voto]"), del = ev.target.closest("[data-borrar]"), ab = ev.target.closest("[data-abrir]"), img = ev.target.closest(".cm-img img");
+  if (v) {
+    const m = chat.find(x => x.id === v.dataset.id), uid = auth.currentUser.uid, ya = (m?.votos || {})[uid] === v.dataset.voto;
+    vibrar(8);
+    FS.updateDoc(FS.doc(db, "chat", v.dataset.id), { [`votos.${uid}`]: ya ? FS.deleteField() : v.dataset.voto }).catch(() => toast("⚠️ No se pudo guardar el voto"));
+  } else if (del) {
+    const m = chat.find(x => x.id === del.dataset.borrar); if (!m) return;
+    if (del.dataset.ok !== "1") { del.dataset.ok = "1"; del.textContent = "¿Borrar?"; del.classList.add("seguro"); setTimeout(() => pintarChat(), 3000); return; }
+    try {
+      const b = FS.writeBatch(db);
+      for (let i = 0; i < (m.adj?.partes || 0); i++) b.delete(FS.doc(db, "chat", m.id, "partes", String(i).padStart(4, "0")));
+      b.delete(FS.doc(db, "chat", m.id)); await b.commit();
+    } catch { toast("⚠️ No se pudo borrar"); }
+  } else if (ab) {
+    const m = chat.find(x => x.id === ab.dataset.abrir), url = await cargarAdj(ab.dataset.abrir);
+    if (url && !/^video\//.test(m.adj.mime)) { const a = document.createElement("a"); a.href = url; a.download = m.adj.nombre || "archivo"; a.target = "_blank"; document.body.append(a); a.click(); a.remove(); }
+  } else if (img) {
+    const m = chat.find(x => x.id === img.closest(".cm-img").dataset.adj), a = document.createElement("a");
+    a.href = img.src; a.download = m?.adj?.nombre || "foto.jpg"; a.target = "_blank"; document.body.append(a); a.click(); a.remove();
+  }
+});
+// Escribir: la caja crece con el texto; Enter manda (Shift+Enter = otra línea) en computadora
+const crecer = () => { const t = $("chatTxt"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
+$("chatTxt").addEventListener("input", crecer);
+$("chatTxt").addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey && matchMedia("(pointer:fine)").matches) { ev.preventDefault(); $("chatFrm").requestSubmit(); } });
+$("chatProp").onclick = () => { chatProp = !chatProp; $("chatProp").classList.toggle("on", chatProp); $("chatProp").setAttribute("aria-pressed", chatProp); $("chatPropNota").hidden = !chatProp; };
+$("chatClip").onclick = () => $("chatFile").click();
+$("chatAdjX").onclick = () => { chatArchivo = null; $("chatAdj").hidden = true; $("chatFile").value = ""; };
+// Fotos: se achican (máx. 1600 px) y se guardan como JPG para que pesen poco
+async function achicarFoto(f) {
+  const img = await createImageBitmap(f).catch(() => null); if (!img) return null;
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .82));
+  return { blob, ancho: c.width, alto: c.height };
+}
+$("chatFile").addEventListener("change", async () => {
+  const f = $("chatFile").files[0]; if (!f) return; $("chatErr").textContent = "";
+  let info = { blob: f, nombre: f.name, mime: f.type || "application/octet-stream" };
+  if (/^image\//.test(f.type) && !/gif|svg/.test(f.type)) {
+    const p = await achicarFoto(f);
+    if (p) info = { blob: p.blob, nombre: f.name.replace(/\.[^.]+$/, "") + ".jpg", mime: "image/jpeg", img: true, ancho: p.ancho, alto: p.alto };
+  }
+  if (info.blob.size > MAX_ARCHIVO) { $("chatErr").textContent = `“${f.name}” pesa ${tamano(info.blob.size)}. El máximo es 5 MB: para videos largos manda el link de Drive o YouTube.`; $("chatFile").value = ""; return; }
+  chatArchivo = info;
+  $("chatAdjIco").textContent = info.img ? "📷" : icoArchivo(info.mime, info.nombre);
+  $("chatAdjNom").textContent = info.nombre; $("chatAdjTam").textContent = tamano(info.blob.size); $("chatAdj").hidden = false;
+});
+const aBase64 = blob => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = mal; r.readAsDataURL(blob); });
+$("chatFrm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const texto = $("chatTxt").value.trim(); if (!texto && !chatArchivo) return;
+  $("chatEnviar").disabled = true; $("chatErr").textContent = "";
+  try {
+    const ref = FS.doc(FS.collection(db, "chat")), b = FS.writeBatch(db);
+    const datos = { de: (auth.currentUser.email || "").toLowerCase(), texto: texto.slice(0, 1000), creado: FS.serverTimestamp(), tipo: chatProp ? "propuesta" : "msg" };
+    if (chatArchivo) {
+      const b64 = await aBase64(chatArchivo.blob), partes = Math.ceil(b64.length / PEDAZO) || 1;
+      datos.adj = { nombre: chatArchivo.nombre.slice(0, 120), mime: chatArchivo.mime, tam: chatArchivo.blob.size, partes, ...(chatArchivo.img ? { img: true, ancho: chatArchivo.ancho, alto: chatArchivo.alto } : {}) };
+      adjURL[ref.id] = URL.createObjectURL(chatArchivo.blob);   // se ve al momento sin volver a bajarla
+      b.set(ref, datos);
+      for (let i = 0; i < partes; i++) b.set(FS.doc(db, "chat", ref.id, "partes", String(i).padStart(4, "0")), { d: b64.slice(i * PEDAZO, (i + 1) * PEDAZO) });
+    } else b.set(ref, datos);
+    await b.commit();
+    $("chatTxt").value = ""; crecer(); $("chatAdjX").click(); if (chatProp) $("chatProp").click(); vibrar(10);
+    pintarChat(true);
+  } catch (e) { $("chatErr").textContent = "No se pudo enviar: " + msg(e); }
+  finally { $("chatEnviar").disabled = false; }
+});
 
 $("equipoBtn").onclick = () => { $("perfilDlg").close(); pintarEquipo(); $("eqDlg").showModal(); };
 $("perfil").onclick = () => { pintarAvisos(); $("perfilDlg").showModal(); };

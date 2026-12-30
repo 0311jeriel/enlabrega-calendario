@@ -91,6 +91,34 @@ service cloud.firestore {
       allow delete: if esAdmin();
     }
 
+    // Chat del equipo: todos escriben; cada quien borra lo suyo (el admin, cualquiera).
+    // Votos de propuestas: cada persona solo cambia su propio voto. Los archivos van partidos en "partes".
+    function chatValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['de','texto','creado','tipo','adj'])
+        && d.de == correo()
+        && d.texto is string && d.texto.size() <= 1000
+        && d.tipo in ['msg','propuesta']
+        && (d.texto.size() > 0 || 'adj' in d)
+        && (!('adj' in d) || (d.adj is map && d.adj.partes is int && d.adj.partes >= 1 && d.adj.partes <= 12));
+    }
+    match /chat/{id} {
+      allow read: if delEquipo();
+      allow create: if delEquipo() && chatValido();
+      allow update: if delEquipo()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votos'])
+        && request.resource.data.votos.diff(resource.data.get('votos', {})).affectedKeys().hasOnly([request.auth.uid]);
+      allow delete: if request.auth != null && (resource.data.de == correo() || esAdmin());
+      match /partes/{n} {
+        allow read: if delEquipo();
+        allow create: if delEquipo()
+          && getAfter(/databases/$(database)/documents/chat/$(id)).data.de == correo()
+          && request.resource.data.keys().hasOnly(['d']) && request.resource.data.d is string && request.resource.data.d.size() <= 720000;
+        allow delete: if request.auth != null
+          && (get(/databases/$(database)/documents/chat/$(id)).data.de == correo() || esAdmin());
+      }
+    }
+
     // Datos privados del admin (la llave de GitHub para mandar los mensajes al instante): nadie más los lee
     match /privado/{doc} {
       allow read, delete: if esAdmin();

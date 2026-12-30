@@ -5,6 +5,7 @@
 //   - cuando alguien añade o cambia un evento (a todos menos a quien lo hizo)
 //   - los domingos desde las 7:00 pm, un resumen de la semana que viene
 //   - los mensajes al equipo que Jeriel manda desde la app (a todos)
+//   - lo nuevo en el chat del equipo (a todos menos a quien lo mandó)
 // Secretos (en GitHub, nunca en el código): FIREBASE_SA, VAPID_PRIVADA.
 import admin from "firebase-admin";
 import webpush from "web-push";
@@ -125,6 +126,20 @@ async function main() {
         mensajes.push({ clave: `${e.id}__com__${d.id}`, para: m => m !== autor, url: `${URL_APP}?dia=${e.fecha}`, tag: `com-${e.id}`,
           title: `💬 ${nombre(autor)} · ${e.titulo}`, body: String(c.texto || "").slice(0, 160) });
       }
+    }
+  }
+
+  // Chat del equipo: lo nuevo desde la última revisión, a todos menos a quien lo mandó
+  if (ultima) {
+    const NOMBRES = ["Jeriel", "Karyan", "Ana", "Isa", "Victor"];
+    const nombre = c => NOMBRES.find(n => c.includes(n.toLowerCase())) || c.split("@")[0];
+    const nuevos = await db.collection("chat").where("creado", ">", admin.firestore.Timestamp.fromDate(ultima)).orderBy("creado").get();
+    for (const d of nuevos.docs) {
+      const c = d.data(), autor = (c.de || "").toLowerCase(), a = c.adj;
+      const que = a ? (a.img ? "📷 Foto" : /^video\//.test(a.mime || "") ? "🎬 Video" : `📎 ${a.nombre}`) : "";
+      const texto = [que, String(c.texto || "")].filter(Boolean).join(" · ").slice(0, 160);
+      mensajes.push({ clave: `chat__${d.id}`, para: m => m !== autor, url: `${URL_APP}?chat`, tag: "chat",
+        title: `${c.tipo === "propuesta" ? "💡 Propuesta" : "💬 Chat"} · ${nombre(autor)}`, body: texto });
     }
   }
 

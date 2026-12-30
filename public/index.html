@@ -69,6 +69,7 @@
         <div class="seg" role="tablist">
           <button type="button" id="vMes" class="on" role="tab" aria-selected="true">Mes</button>
           <button type="button" id="vAgenda" role="tab" aria-selected="false">Agenda</button>
+          <button type="button" id="vChat" role="tab" aria-selected="false">Chat<span class="chat-badge" id="chatBadge" hidden></span></button>
         </div>
         <span class="vista-hint" id="vistaHint">Desliza ← → para cambiar de mes</span>
       </div>
@@ -80,6 +81,20 @@
         <input id="buscar" type="search" placeholder="🔎  Buscar por título, lugar, persona o nota" autocomplete="off" enterkeyhint="search">
         <div id="agendaLista"></div>
         <button type="button" class="ghost2 pasados-btn" id="verPasados">Ver eventos que ya pasaron</button>
+      </div>
+      <!-- Chat del equipo: mensajes, fotos, videos cortos, archivos y propuestas con votos -->
+      <div class="chat" id="chatBox" hidden>
+        <div class="chat-lista" id="chatLista"><p class="empty">Cargando el chat…</p></div>
+        <div class="chat-adj" id="chatAdj" hidden><span id="chatAdjIco">📎</span><div><b id="chatAdjNom"></b><small id="chatAdjTam"></small></div><button type="button" id="chatAdjX" aria-label="Quitar archivo">×</button></div>
+        <p class="err" id="chatErr"></p>
+        <form class="chat-form" id="chatFrm">
+          <button type="button" class="chat-btn" id="chatClip" aria-label="Adjuntar foto, video o archivo">📎</button>
+          <button type="button" class="chat-btn" id="chatProp" aria-label="Mandarlo como propuesta (con votos)" aria-pressed="false">💡</button>
+          <textarea id="chatTxt" rows="1" maxlength="1000" placeholder="Escribe al equipo…" enterkeyhint="send"></textarea>
+          <button class="add chat-enviar" type="submit" id="chatEnviar" aria-label="Enviar">➤</button>
+          <input type="file" id="chatFile" hidden accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.ppt,.pptx,.key,.xls,.xlsx,.csv,.txt,.zip">
+        </form>
+        <p class="chat-prop-nota" id="chatPropNota" hidden>💡 Se manda como <b>propuesta</b>: el equipo vota 👍 o 👎</p>
       </div>
     </div>
     <aside>
