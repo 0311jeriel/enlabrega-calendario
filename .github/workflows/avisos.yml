@@ -13,6 +13,9 @@ on:
 concurrency:
   group: avisos
   cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
 jobs:
   enviar:
     runs-on: ubuntu-latest
@@ -33,3 +36,10 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
           VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
           PING: ${{ inputs.ping }}
+      # GitHub apaga las corridas automáticas de un proyecto público si pasan 60 días sin cambios.
+      # Esto lo mantiene encendido para siempre.
+      - name: Mantener encendido
+        if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/avisos.yml/enable" || true
+        env:
+          GH_TOKEN: ${{ github.token }}
