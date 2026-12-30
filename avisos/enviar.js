@@ -89,7 +89,7 @@ async function main() {
   let mandados = 0, borradas = 0;
   for (const m of mensajes) {
     if (await yaEnviado(m.clave)) continue;
-    const payload = JSON.stringify({ title: m.title, body: m.body, url: m.url, tag: m.tag, badge: URL_APP + "iconos/aviso-96.png" });
+    const payload = JSON.stringify({ title: m.title, body: m.body, url: m.url, tag: m.tag, badge: URL_APP + "iconos/aviso-claqueta-96.png" });
     for (const s of subs.filter(s => m.para((s.email || "").toLowerCase()))) {
       if (PRUEBA) { console.log(`[prueba] ${s.email}: ${m.title} — ${m.body}`); continue; }
       try {
