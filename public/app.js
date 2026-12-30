@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 27;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 28;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -124,13 +124,14 @@ $("salir").onclick = () => { $("perfilDlg").close(); if (auth) FA.signOut(auth);
 function alEntrar(user) {
   if (unsub) { unsub(); unsub = null; }
   unsubAdmin.forEach(u => u()); unsubAdmin = [];
-  if (!user) { $("app").hidden = true; $("login").hidden = false; $("equipoBtn").hidden = true; return; }
+  if (!user) { $("app").hidden = true; $("login").hidden = false; $("equipoBtn").hidden = true; $("mensajeBtn").hidden = true; return; }
   $("login").hidden = true; $("app").hidden = false;
   $("who").textContent = user.email;
   soyAdmin = (user.email || "").toLowerCase() === ADMIN;
-  $("equipoBtn").hidden = !soyAdmin;
+  $("equipoBtn").hidden = !soyAdmin; $("mensajeBtn").hidden = !soyAdmin;
   aplicarRol();
   escucharEquipo(user);
+  escucharMensajes();
   if (soyAdmin) panelAdmin();
   escuchar();
 }
@@ -622,6 +623,72 @@ $("hoyBtn").onclick = () => { ver = new Date(); ver.setDate(1); sel = hoy(); ren
 $("nuevo").onclick = () => { if (puedoEditar) abrir(null); };
 $("fab").onclick = () => { if (puedoEditar) abrir(null); };
 $("f-cancel").onclick = () => $("dlg").close();
+/* ---------- Mensaje al equipo: solo el admin lo manda; a todos les llega como notificación y sale arriba en la app ---------- */
+const REPO_GH = "0311jeriel/enlabrega-calendario";
+let tokenGH = "", mensajesEq = [];
+function escucharMensajes() {
+  unsubAdmin.push(FS.onSnapshot(FS.query(FS.collection(db, "mensajes"), FS.orderBy("creado", "desc"), FS.limit(10)), s => {
+    mensajesEq = s.docs.map(d => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, creado: x.creado?.toDate?.() }; });
+    pintarAnuncio(); pintarMensajes();
+  }, () => {}));
+  if (soyAdmin) unsubAdmin.push(FS.onSnapshot(FS.doc(db, "privado", "github"), s => {
+    tokenGH = s.exists() ? (s.data().token || "") : ""; pintarRapido();
+  }, () => {}));
+}
+const leerVisto = () => { try { return localStorage.getItem("anuncioVisto") || ""; } catch { return ""; } };
+function pintarAnuncio() {
+  const m = mensajesEq[0];
+  const reciente = m && (!m.creado || Date.now() - m.creado < 3 * 24 * 3600e3);
+  $("anuncio").hidden = !reciente || leerVisto() === m.id;
+  if (reciente) { $("anuncio-de").textContent = `${nombreDe(m.de)} · ${haceCuanto(m.creado)}`; $("anuncio-txt").textContent = m.texto; }
+}
+$("anuncio-x").onclick = () => { try { localStorage.setItem("anuncioVisto", mensajesEq[0]?.id || ""); } catch {} $("anuncio").hidden = true; };
+function pintarMensajes() {
+  if (!soyAdmin) return;
+  $("msg-lista").innerHTML = mensajesEq.length ? mensajesEq.map(m => `<div class="msg-item"><p>${esc(m.texto)}</p><small>${haceCuanto(m.creado)} · ${
+    m.enviado ? `✓ Enviado a ${m.enviadoA ?? 0} ${m.enviadoA === 1 ? "teléfono" : "teléfonos"}` : "⏳ En camino…"}</small></div>`).join("")
+    : `<p class="empty">Todavía no has mandado mensajes.</p>`;
+}
+function pintarRapido() {
+  $("msg-rapido").textContent = tokenGH ? "⚡ Envío al instante activado: llega en menos de un minuto." : "Llega en los próximos 30 minutos (cuando corren los avisos).";
+  $("msg-rapido").classList.toggle("on", !!tokenGH);
+  $("msg-token-quitar").hidden = !tokenGH;
+  $("msg-token").placeholder = tokenGH ? "Llave guardada ✓ (pega otra para cambiarla)" : "github_pat_…";
+}
+const contarMsg = () => { $("msg-cuenta").textContent = `${$("msg-txt").value.length}/300`; };
+$("msg-txt").addEventListener("input", contarMsg);
+$("mensajeBtn").onclick = () => { $("perfilDlg").close(); $("msg-err").textContent = ""; contarMsg(); pintarRapido(); pintarMensajes(); $("msgDlg").showModal(); };
+$("msg-cerrar").onclick = () => $("msgDlg").close();
+// Arranca el programa de avisos en GitHub al momento (si hay llave). Si no, sale en la próxima vuelta.
+async function dispararAvisos() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO_GH}/actions/workflows/avisos.yml/dispatches`, {
+      method: "POST", body: JSON.stringify({ ref: "main" }),
+      headers: { Authorization: "Bearer " + tokenGH, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+    if (r.status === 204) return true;
+    $("msg-err").textContent = "La llave de GitHub no funcionó (venció o le faltan permisos). El mensaje igual sale en los próximos 30 min.";
+  } catch { $("msg-err").textContent = "No se pudo avisar a GitHub ahora. El mensaje igual sale en los próximos 30 min."; }
+  return false;
+}
+$("msgFrm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const texto = $("msg-txt").value.trim(); if (!texto) return;
+  $("msg-enviar").disabled = true; $("msg-err").textContent = "";
+  try {
+    await FS.addDoc(FS.collection(db, "mensajes"), { texto: texto.slice(0, 300), de: (auth.currentUser.email || "").toLowerCase(), creado: FS.serverTimestamp() });
+    $("msg-txt").value = ""; contarMsg(); vibrar(15);
+    const rapido = tokenGH ? await dispararAvisos() : false;
+    toast(rapido ? "📣 Enviado: llega en menos de un minuto" : "📣 Guardado: llega en los próximos 30 min");
+  } catch (e) { $("msg-err").textContent = "No se pudo enviar: " + msg(e); }
+  finally { $("msg-enviar").disabled = false; }
+});
+$("msg-token-ok").onclick = async () => {
+  const t = $("msg-token").value.trim(); if (!t) return;
+  try { await FS.setDoc(FS.doc(db, "privado", "github"), { token: t }); $("msg-token").value = ""; toast("Llave guardada ✓"); }
+  catch (e) { $("msg-err").textContent = "No se pudo guardar la llave: " + msg(e); }
+};
+$("msg-token-quitar").onclick = async () => { try { await FS.deleteDoc(FS.doc(db, "privado", "github")); toast("Llave quitada"); } catch {} };
+
 $("equipoBtn").onclick = () => { $("perfilDlg").close(); pintarEquipo(); $("eqDlg").showModal(); };
 $("perfil").onclick = () => { pintarAvisos(); $("perfilDlg").showModal(); };
 $("perfil-cerrar").onclick = () => $("perfilDlg").close();

@@ -4,6 +4,7 @@
 //   - la noche antes (7:00 pm) si el evento no tiene hora
 //   - cuando alguien añade o cambia un evento (a todos menos a quien lo hizo)
 //   - los domingos desde las 7:00 pm, un resumen de la semana que viene
+//   - los mensajes al equipo que Jeriel manda desde la app (a todos)
 // Secretos (en GitHub, nunca en el código): FIREBASE_SA, VAPID_PRIVADA.
 import admin from "firebase-admin";
 import webpush from "web-push";
@@ -56,6 +57,15 @@ async function main() {
   const mensajes = [];   // {clave, para: (email)=>bool, title, body, url, tag}
   if (PING) mensajes.push({ clave: `ping__${ahora.getTime()}`, para: () => true, url: URL_APP, tag: "ping",
     title: "En La Brega · Calendario", body: "¡Las notificaciones funcionan! ✅" });
+
+  // Mensajes al equipo (los manda el admin desde la app): a todos, una sola vez. Los de hace más de 2 días ya no.
+  const msgs = (await db.collection("mensajes").orderBy("creado", "desc").limit(10).get()).docs;
+  for (const d of msgs) {
+    const x = d.data(), creado = x.creado?.toDate?.();
+    if (x.enviado || (creado && ahora - creado > 48 * HORA)) continue;
+    mensajes.push({ clave: `msg__${d.id}`, para: () => true, url: URL_APP, tag: `msg-${d.id}`,
+      title: "📣 Mensaje de Jeriel", body: String(x.texto || "").slice(0, 300), marcarMsg: d.id });
+  }
 
   // Resumen de la semana: los domingos desde las 7:00 pm (hora de PR), una vez por semana
   const pr = new Date(ahora.getTime() - 4 * HORA);                        // "reloj" de Puerto Rico en UTC
@@ -121,12 +131,13 @@ async function main() {
   let mandados = 0, borradas = 0;
   for (const m of mensajes) {
     if (await yaEnviado(m.clave)) continue;
+    let aEste = 0;
     const payload = JSON.stringify({ title: m.title, body: m.body, url: m.url, tag: m.tag, badge: URL_APP + "iconos/aviso-hoja-96.png" });
     for (const s of subs.filter(s => m.para((s.email || "").toLowerCase()))) {
       if (PRUEBA) { console.log(`[prueba] ${s.email}: ${m.title} — ${m.body}`); continue; }
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 6 * 3600, urgency: "high" });
-        mandados++;
+        mandados++; aEste++;
       } catch (err) {
         if (err.statusCode === 404 || err.statusCode === 410) { await db.doc(`suscripciones/${s.id}`).delete(); borradas++; }   // teléfono ya no existe
         else console.warn("No se pudo enviar a", s.email, err.statusCode || err.message);
@@ -134,6 +145,7 @@ async function main() {
     }
     if (!PRUEBA) {
       await enviadosRef.doc(m.clave).set({ enviado: admin.firestore.FieldValue.serverTimestamp() });
+      if (m.marcarMsg) await db.doc(`mensajes/${m.marcarMsg}`).update({ enviado: admin.firestore.FieldValue.serverTimestamp(), enviadoA: aEste });
       if (m.marcarVisto) await enviadosRef.doc(`${m.marcarVisto}__visto`).set({ enviado: admin.firestore.FieldValue.serverTimestamp() });
     }
   }

@@ -59,6 +59,7 @@
       </div>
       <div class="legend" id="legend"></div>
       <div class="status" id="status">Cargando…</div>
+      <div class="anuncio" id="anuncio" hidden><span class="anuncio-ico">📣</span><div><b id="anuncio-de"></b><p id="anuncio-txt"></p></div><button type="button" id="anuncio-x" aria-label="Cerrar mensaje">×</button></div>
     </div>
   </header>
 
@@ -173,10 +174,30 @@
   <button class="perfil-op" id="avisosBtn">Activar notificaciones</button>
   <p class="perfil-nota" id="avisos-msg"></p>
   <button class="perfil-op" id="equipoBtn" hidden>Equipo y permisos</button>
+  <button class="perfil-op" id="mensajeBtn" hidden>📣 Mensaje al equipo</button>
   <button class="perfil-op salir" id="salir">Cerrar sesión</button>
   <button class="cancel" id="perfil-cerrar">Listo</button>
   <small class="version" id="version"></small>
 </div></dialog>
+
+<!-- Mensaje al equipo: solo lo ve la cuenta de Jeriel -->
+<dialog id="msgDlg"><form class="msg" id="msgFrm">
+  <h2>📣 Mensaje al equipo</h2>
+  <p class="autor">Les llega como notificación a todos los que tienen los avisos activados, y sale arriba en la app.</p>
+  <label>Mensaje<textarea id="msg-txt" maxlength="300" required placeholder="Ej: Mañana grabamos a las 6, lleguen 15 min antes 🙏"></textarea></label>
+  <small class="msg-cuenta" id="msg-cuenta">0/300</small>
+  <p class="msg-rapido" id="msg-rapido"></p>
+  <details class="msg-llave" id="msg-llave">
+    <summary>⚡ Envío al instante (llave de GitHub)</summary>
+    <p class="autor">Sin llave, el mensaje sale cuando corren los avisos (cada 30 min). Con una llave de GitHub que solo pueda arrancar los avisos, llega en menos de un minuto. Se guarda en tu cuenta y nadie más la ve.</p>
+    <div class="tarea-add"><input id="msg-token" type="password" autocomplete="off" placeholder="github_pat_…"><button type="button" class="add small" id="msg-token-ok">Guardar</button></div>
+    <button type="button" class="link" id="msg-token-quitar" hidden>Quitar la llave</button>
+  </details>
+  <h3>Enviados</h3>
+  <div id="msg-lista"></div>
+  <p class="err" id="msg-err"></p>
+  <div class="acts"><button type="button" class="cancel" id="msg-cerrar">Cerrar</button><button type="submit" class="add" id="msg-enviar">Enviar a todos</button></div>
+</form></dialog>
 
 <!-- Permisos: solo lo ve la cuenta de Jeriel -->
 <dialog id="eqDlg"><div class="eq">

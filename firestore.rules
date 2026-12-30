@@ -81,6 +81,22 @@ service cloud.firestore {
     // avisosEnviados y sistema: solo el programa de avisos (sin regla = nadie desde la app)
 
     // Pedidos de acceso: cada persona escribe solo el suyo; el admin los lee y los borra
+    // Mensajes al equipo: solo el admin los manda; todo el equipo los ve (el programa de avisos los envía como notificación)
+    match /mensajes/{id} {
+      allow read: if delEquipo();
+      allow create: if esAdmin()
+        && request.resource.data.keys().hasOnly(['texto','de','creado'])
+        && request.resource.data.de == correo()
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 300;
+      allow delete: if esAdmin();
+    }
+
+    // Datos privados del admin (la llave de GitHub para mandar los mensajes al instante): nadie más los lee
+    match /privado/{doc} {
+      allow read, delete: if esAdmin();
+      allow write: if esAdmin() && request.resource.data.keys().hasOnly(['token']) && request.resource.data.token is string;
+    }
+
     match /solicitudes/{uid} {
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['email','fecha'])
