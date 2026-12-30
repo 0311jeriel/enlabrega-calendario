@@ -6,7 +6,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");   // vista previa
 const SIN_CONFIG = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PENDIENTE";
 let auth = null, col = null, db = null, FA = null, FS = null;
 const ADMIN = "0311jerielm@gmail.com";   // solo esta cuenta maneja los permisos
-const VERSION = 25;                        // súbela junto con CACHE en sw.js en cada cambio
+const VERSION = 26;                        // súbela junto con CACHE en sw.js en cada cambio
 let unsubAdmin = [];
 const TIPOS = { grabacion:["Grabación","#5f9c12"], reunion:["Reunión","#2f6fd6"], publicacion:["Publicación","#d6862f"],
                 entrevista:["Entrevista","#a03fc4"], otro:["Otro","#6b6b6b"] };
@@ -719,24 +719,9 @@ if (DEMO) {
 }
 
 /* ---------- Arranque con pantalla de carga, plan B y aviso de errores ---------- */
-// Entrada: sale el logo quieto. Si la app abre rápido, entra de una.
-// Si tarda más de medio segundo, la podadora es la "barra de carga": corta la tilde súper lento (video a 1/4 de velocidad, en loop).
-// Cuando la app está lista, la máquina acelera, termina el corte (la tilde vuelve a crecer) y entonces entra.
-const QUIETO = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const vid = $("introVid");
-const timerVideo = (!QUIETO && vid) ? setTimeout(() => { vid.play?.()?.catch(() => {}); }, 500) : null;
-function quitarCarga(luego) {
-  clearTimeout(timerVideo);
-  const entrar = () => { $("cargando").hidden = true; $("cargando").classList.remove("fuera"); vid?.pause(); luego(); };
-  if (QUIETO || !vid || vid.paused) { entrar(); return; }   // abrió rápido: sin video
-  let listo = false;
-  const salir = () => { if (listo) return; listo = true; $("cargando").classList.add("fuera"); setTimeout(entrar, 280); };
-  vid.loop = false;
-  vid.addEventListener("ended", salir, { once: true });
-  const falta = (vid.duration || 15) - vid.currentTime;      // segundos de video que quedan
-  try { vid.playbackRate = Math.min(16, Math.max(1, falta / 1.3)); } catch { salir(); }   // terminar en ~1.3 s
-  setTimeout(salir, 1900);                                    // por si el teléfono no acelera el video
-}async function arrancar() {
+// Entrada directa: apenas la app está lista, se quita la pantalla de carga (sin logo ni animación)
+function quitarCarga(luego) { $("cargando").hidden = true; luego(); }
+async function arrancar() {
   $("cargando").hidden = false;
   const lento = setTimeout(() => { $("carga-msg").textContent = "Está tardando más de lo normal…"; $("carga-retry").hidden = false; }, 12000);
   try {
