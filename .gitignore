@@ -3,4 +3,5 @@ node_modules/
 avisos/.secretos/
 *-firebase-adminsdk-*.json
 .firebase/
-*.log
+*.logtutorial/*.mp4
+tutorial/cuadros/
