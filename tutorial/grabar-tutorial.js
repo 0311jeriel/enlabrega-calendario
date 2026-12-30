@@ -11,6 +11,7 @@ const PUBLICO = path.join(__dirname, "..", "public");
 const CUADROS = path.join(__dirname, "cuadros");   // capturas temporales (se borran al final)
 const FINAL = path.join(__dirname, "Tutorial calendario - iPhone.mp4");
 const PUERTO = 5180;
+const FOTO = path.join(__dirname, "foto-prueba.jpg");   // foto que se "manda" en el chat (se hace sola y se borra al final)
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 
 // --- servidor local de la carpeta public ---
@@ -35,6 +36,7 @@ function montarCapa() {
   .toast{bottom:130px!important}
   #instalar{display:none!important}
   html{scroll-behavior:smooth}
+  .sab-probe{padding-bottom:34px!important}   /* espacio de la rayita de abajo del iPhone */
   #pov{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;pointer-events:none;overflow:visible;color:#fff}
   #pov::backdrop{display:none}
   .pv-sb{position:absolute;top:0;left:0;right:0;height:54px;z-index:5;transition:color .3s}
@@ -156,6 +158,7 @@ function montarCapa() {
   // --- ayudantes ---
   const caja = async sel => { const el = await page.waitForSelector(sel, { visible: true, timeout: 8000 }); return el.boundingBox(); };
   const verEnPantalla = async sel => {
+    if (await page.$eval(sel, el => !!el.closest("#chatBox"))) return;   // el chat ya cabe en la pantalla
     const dentro = await page.$eval(sel, el => { const r = el.getBoundingClientRect(); return r.top > 70 && r.bottom < innerHeight - 60; });
     if (!dentro) { await page.$eval(sel, el => el.scrollIntoView({ block: "center", behavior: "smooth" })); await esperar(700); }
   };
@@ -187,6 +190,10 @@ function montarCapa() {
     const k = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
     return { hoy: k(0), grab: k(2) };
   });
+
+  // Foto de ejemplo para el chat (fondo de la marca con el logo)
+  execFileSync(FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "gradients=s=1200x900:c0=0x161616:c1=0x3d7a0a:x0=0:y0=0:x1=1200:y1=900:n=2,trim=end_frame=1",
+    "-i", path.join(PUBLICO, "iconos", "entrada", "logo.png"), "-filter_complex", "[1]scale=520:-1[l];[0][l]overlay=(W-w)/2:(H-h)/2", "-frames:v", "1", FOTO]);
 
   // ================= GRABACIÓN =================
   // Captura cada cuadro a resolución completa del iPhone (1179×2556) con su hora exacta
@@ -285,6 +292,29 @@ function montarCapa() {
   await rotulo("Y puedes <b>buscar</b> por título, lugar o persona", "abajo", 800);
   await escribir("#buscar", "lockward"); await esperar(1600);
   await page.$eval("#buscar", el => { el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); el.blur(); }); await esperar(500);
+  await rotulo("");
+
+  // 8b. Chat del equipo
+  await rotulo("En <b>Chat</b> el equipo habla y se pasa cosas", "abajo", 1100);
+  await tocar("#vChat", 1300);
+  await rotulo("Manden <b>fotos, videos cortos y archivos</b>:<br>PDFs, presentaciones, audios…", "arriba", 3000);
+  await rotulo("Las <b>propuestas</b> salen en amarillo.<br>Vota con 👍 o 👎", "arriba", 1200);
+  await tocar('[data-voto="si"][data-id="m4"]', 1500);
+  await rotulo("");
+  await escribir("#chatTxt", "Me encanta la portada");
+  await tocar("#chatEnviar", 1100);
+  await rotulo("Con 📎 mandas una foto o un archivo", "arriba", 1000);
+  const [elegir] = await Promise.all([page.waitForFileChooser({ timeout: 8000 }), tocar("#chatClip", 300)]);
+  await elegir.accept([FOTO]); await esperar(1300);
+  await rotulo("");
+  await escribir("#chatTxt", "Así quedó el set hoy");
+  await tocar("#chatEnviar", 1700);
+  await rotulo("Con 💡 lo mandas como <b>propuesta</b> para que el equipo vote", "arriba", 1000);
+  await tocar("#chatProp", 700);
+  await rotulo("");
+  await escribir("#chatTxt", "¿Y si invitamos a un productor?");
+  await tocar("#chatEnviar", 1500);
+  await rotulo("Cuando alguien escribe, a los demás<br><b>les llega una notificación</b> al momento", "arriba", 3200);
   await rotulo(""); await tocar("#vMes", 900);
 
   // 9. Borrar y deshacer
@@ -301,7 +331,7 @@ function montarCapa() {
   // 10. Perfil y avisos
   await rotulo("Toca el <b>logo</b> para tu perfil", "abajo", 900);
   await tocar("#perfil", 1100);
-  await rotulo("Aquí activas las <b>notificaciones</b>: te avisa un día antes, una hora antes y cuando hay cambios", "arriba", 3800);
+  await rotulo("Toca <b>Activar notificaciones</b>: te avisa un día antes, una hora antes, cuando hay cambios y cuando escriben en el chat", "arriba", 4200);
   await rotulo(""); await tocar("#perfil-cerrar", 900);
 
   // Final
@@ -323,6 +353,6 @@ function montarCapa() {
   execFileSync(FFMPEG, ["-v", "error", "-y", "-safe", "0", "-f", "concat", "-i", listaTxt,
     "-vf", "scale=1080:2340:flags=lanczos,fps=30,format=yuv420p",
     "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", FINAL]);
-  fs.rmSync(CUADROS, { recursive: true, force: true });
+  fs.rmSync(CUADROS, { recursive: true, force: true }); fs.rmSync(FOTO, { force: true });
   console.log("Listo:", FINAL);
 })().catch(e => { console.error(e); servidor.close(); process.exit(1); });
